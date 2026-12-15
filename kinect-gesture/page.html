@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>體感肢體辨識與虛擬按鈕</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: fourth notebook in the OpenCV.js series, a motion-game workbench
+   IDEA a living-room motion game: one camera, a player's silhouette, buttons floating around them
+   PICTURE two live screens in the title band: the bubble game being played, and posture recognition on the silhouette
+   COLOUR white ground, ink #0b0b10, signal green #00a862 band, mist #eafaf2, dark screens, sky-blue bubbles, pink pops
+   TYPE Space Grotesk + Inter, JetBrains Mono for code, PingFang/Noto Sans TC for Chinese
+   LAYOUT title and source controls across, two screens beneath; parts A-D as dark bands; each step: text, then editor | screen; stack below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mute:light-dark(#4a5250,#9fb5aa);--g:#00a862;--gd:light-dark(#007a47,#3fd18f);--mist:light-dark(#eafaf2,#0d2219);--line:light-dark(#d5e6dc,#1d3a2c);--code:#0d1117}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","PingFang TC","Noto Sans TC",sans-serif;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:clamp(22px,2.6vw,28px)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--g);color:#04130b}
+.hero .top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 48px;align-items:end}
+.hero p{margin:12px 0 0;font-size:17px;max-width:64ch}
+.srcbox{display:grid;gap:10px;justify-items:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;background:#04130b;color:#eafaf2;border-radius:999px;padding:8px 14px;font-size:14px}
+.pill i{width:9px;height:9px;border-radius:50%;background:#f7c948;display:block;flex:none}
+.pill.ok i{background:#3fe09a}.pill.bad i{background:#ff5c7a}
+.btn{font:600 15px/1 Inter,"PingFang TC",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.btn:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #f7c948;outline-offset:2px}
+.btn.solid{background:var(--g);border-color:var(--g);color:#04130b}
+.btn.on{background:#04130b;color:#eafaf2;border-color:#04130b}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.hero .btn{border-color:#04130b}
+#smsg{font-size:14px;margin:0}
+.plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:28px}
+.plate{margin:0;background:#04130b;border-radius:14px;padding:10px;color:#eafaf2}
+.plate canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;border-radius:8px;background:#0d1117}
+.plate figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:10px 4px 2px;font-size:15px}
+.plate b{font:700 17px "Space Grotesk","PingFang TC",sans-serif;color:#7fe8b6}
+nav.scroll{z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+nav.scroll a:hover{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.part{background:#04130b;color:#eafaf2}
+.part .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px 48px;align-items:end}
+.part p{margin:0;color:#b9cbc2;max-width:68ch}
+.part .k{color:#3fe09a;font:600 15px "Space Grotesk","PingFang TC",sans-serif;margin:0 0 8px}
+.step{border-bottom:1px solid var(--line)}
+.step.alt{background:var(--mist)}
+.step .k{font:600 15px "Space Grotesk","PingFang TC",sans-serif;color:var(--gd);margin:0 0 6px}
+.intro{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px 48px;margin-bottom:22px}
+.intro p{margin:10px 0 0;max-width:68ch}
+.api{list-style:none;margin:0;padding:0;align-self:end;display:grid;gap:6px}
+.api li{font-size:14px;color:var(--mute)}
+code{font:13.5px "JetBrains Mono",monospace;background:color-mix(in srgb,var(--g) 14%,transparent);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.api code{color:var(--ink)}
+.lab{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+.edbox{background:var(--code);border-radius:14px;overflow:hidden;color:#e6edf3;box-shadow:0 0 0 1px #1f2a24}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #222c27}
+.bar .btn{min-height:40px;font-size:14px;border-color:#3a4a42;color:#e6edf3}
+.bar .btn.solid{color:#04130b;border-color:var(--g)}
+.bar small{margin-left:auto;color:#8ea69a;font-size:13px}
+.ed{position:relative;height:var(--h,340px);font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,monospace}
+.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:14px 16px;border:0;font:inherit;white-space:pre;overflow:auto;tab-size:2}
+.ed pre{pointer-events:none;color:#e6edf3}
+.ed textarea{background:transparent;color:transparent;caret-color:#7fe8b6;resize:none;outline:none}
+.ed textarea::selection{background:#2d5a45;color:transparent}
+.t-c{color:#7d8f87;font-style:italic}.t-s{color:#a5d6ff}.t-k{color:#ff7b9c}.t-n{color:#f2cc60}.t-v{color:#3fe09a;font-weight:600}.t-f{color:#d2a8ff}
+.hint{margin:0;padding:10px 16px;border-top:1px solid #222c27;font-size:14px;color:#b9cbc2;background:#101a15}
+.hint b{color:#f2cc60;font-weight:600}
+.view{display:grid;gap:10px}
+@media(min-width:900px){.view{position:sticky;top:76px}}
+.mon{margin:0;background:#04130b;border-radius:12px;padding:8px;position:relative}
+.mon canvas{display:block;width:100%;height:auto;border-radius:6px;background:#0d1117}
+.mon .sel{position:absolute;border:2px dashed #f7c948;pointer-events:none;display:none}
+.mon.pick canvas{cursor:crosshair;touch-action:none}
+.cap{margin:0;padding:6px 4px 0;color:#8ea69a;font-size:13px;min-height:24px}
+.stat{margin:0;padding:6px 4px 0;color:#7fe8b6;font:600 14px "JetBrains Mono","PingFang TC",monospace;min-height:28px;overflow-wrap:anywhere}
+.log{margin:0;background:var(--code);color:#cfe9dc;border-radius:10px;padding:10px 14px;min-height:46px;max-height:180px;overflow:auto;font:13px/1.6 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .e{color:#ff8fa6}
+.note{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:20px;font-size:15px;background:var(--bg)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+footer{color:var(--mute);font-size:14px}
+footer p{margin:0 0 8px;max-width:90ch}
+@media(max-width:900px){.hero .top,.intro,.lab,.part .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.plates{grid-template-columns:minmax(0,1fr)}.ed{--h:320px;font-size:13px}.bar small{display:none}}
+.series{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:8px max(5vw,16px);background:#04130b;color:#cfe9dc;font:14px/1.4 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}.series>span{color:#7fe8b6;font-weight:600;margin-right:6px}.series a{color:#e6f2eb;text-decoration:none;padding:6px 10px;border-radius:999px}.series a:hover{background:rgba(255,255,255,.12)}.series a[aria-current=page]{background:#00a862;color:#04130b;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="series" aria-label="OpenCV.js 系列"><span>OpenCV.js 系列</span><a href="../index.html">分步教學</a><a href="../motion-tracking/index.html">移動偵測與追蹤</a><a href="../gesture-pose/index.html">手勢與肢體辨識</a><a href="../kinect-gesture/index.html" aria-current="page">體感：全身</a><a href="../kinect-gesture-half/index.html">體感：半身</a></nav>
+<header class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>體感肢體辨識與虛擬按鈕</h1>
+        <p>只用一般攝影機和 opencv.js，做出 Kinect 遊戲那樣的體感互動：背景相減取得玩家剪影，從剪影辨識舉手、T 字、蹲下、跳躍、揮手與滑動，再讓玩家用身體碰觸畫面上的虛擬按鈕。八個步驟都在範例影片上即時執行，改完程式按 <b>Ctrl/⌘ + Enter</b> 立刻重跑。</p>
+      </div>
+      <div class="srcbox">
+        <span class="pill" id="pcv"><i></i><span>opencv.js 載入中（約 10 MB）…</span></span>
+        <div class="row" role="group" aria-label="影像來源">
+          <button class="btn on" id="sScene" type="button">範例影片</button>
+          <label class="btn" for="fVideo" id="sVideo">上傳影片</label><input type="file" id="fVideo" accept="video/*">
+          <button class="btn" id="sCam" type="button">攝影機</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="bPause" type="button">暫停</button>
+          <button class="btn" id="bRestart" type="button">從頭開始</button>
+          <button class="btn on" id="bMirror" type="button" aria-pressed="true">左右翻轉：開</button>
+        </div>
+        <p id="smsg">來源：範例影片（由 OpenCV 繪製的客廳與玩家）</p>
+      </div>
+    </div>
+    <div class="plates">
+      <figure class="plate"><canvas id="hero1" width="480" height="270"></canvas><figcaption><span>碰泡泡小遊戲（第 8 步）</span><b id="hero1s">等待載入</b></figcaption></figure>
+      <figure class="plate"><canvas id="hero2" width="480" height="270"></canvas><figcaption><span>剪影姿勢辨識（第 3 步）</span><b id="hero2s">等待載入</b></figcaption></figure>
+    </div>
+  </div>
+</header>
+<nav class="scroll" id="nav" aria-label="章節"></nav>
+<main id="main"></main>
+<footer class="band"><div class="wrap">
+  <p>範例影片由頁面用 OpenCV 繪圖函式即時產生：玩家先不在畫面中（讓背景模型學習空房間），接著走進來依序舉手、在按鈕上揮手、滑動、空手停在按鈕上與往前推、T 字、深蹲、跳躍，最後走出畫面，每 30 秒循環。每個步驟都從影片開頭播放；步驟的程式只拿得到像素，拿不到這些動作參數。</p>
+  <p>左右手以畫面中那個人自己的左右為準。範例影片裡的人面對鏡頭，他舉左手時手在畫面右邊。攝影機和上傳的影片預設左右翻轉成鏡像（像照鏡子，你舉右手時手在畫面右邊），程式會依翻轉狀態判斷左右；影片本身已經是鏡像時，按「左右翻轉」關掉。用自己的影片或攝影機時：鏡頭要固定，開頭約 2 秒畫面中不要有人；光線改變後按「從頭開始」重新學習背景。第 6–8 步的空手游標靠膚色找手：光線要均勻、避免暖色燈光；穿長袖最穩定，短袖也可以。claude.ai 檢視器不允許開啟攝影機；把這個檔案存到本機，執行 <code>python3 -m http.server</code> 後開啟 <code>http://localhost:8000</code> 即可使用。opencv.js 4.10.0，由 jsDelivr 載入。</p>
+</div></footer>
+<script>
+{
+/*PARTS*/
+
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* ---------- render ---------- */
+let navH='',mainH='',lastPart='',alt=false;
+STEPS.forEach((s,i)=>{
+  if(s.part!==lastPart){lastPart=s.part;const P=PARTS[s.part];alt=false;
+    navH+=`<a href="#part-${s.part}">${P[1]}</a>`;
+    mainH+=`<section class="band part" id="part-${s.part}"><div class="wrap"><div><p class="k">${P[1]}</p><h2>${P[0]}</h2></div><p>${P[2]}</p></div></section>`}
+  navH+=`<a href="#${s.id}">${i+1}. ${s.t}</a>`;
+  const lines=s.code.split('\n').length;
+  mainH+=`<section class="band step${alt?' alt':''}" id="${s.id}"><div class="wrap">
+<div class="intro"><div><p class="k">第 ${i+1} 步</p><h3>${s.t}</h3><p>${s.p}</p></div>
+<ul class="api">${s.api.map(a=>`<li><code>${a[0]}</code> ${a[1]}</li>`).join('')}</ul></div>
+<div class="lab"><div class="edbox">
+<div class="bar"><button class="btn solid run" type="button" disabled>▶ 執行</button><button class="btn stop" type="button">■ 停止</button><button class="btn reset" type="button">重設</button><button class="btn copy" type="button">複製</button><small>Ctrl/⌘ + Enter 執行</small></div>
+<div class="ed" style="--h:${Math.min(620,Math.max(320,lines*22.4+30))}px"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" id="code-${s.id}" aria-label="第 ${i+1} 步程式碼"></textarea></div>
+<p class="hint">試試看：${s.hint}</p></div>
+<div class="view"><figure class="mon"><canvas class="out" width="480" height="360"></canvas><p class="cap"></p><p class="stat">等待 opencv.js 載入…</p></figure><pre class="log"></pre></div></div>
+${i===0?'<div class="note">每段程式分成兩部分：最上面的設定只執行一次，<code>onFrame(fn)</code> 裡的程式每一格執行一次。可直接使用 <code>cv</code>、<code>input</code>（目前影格的 canvas，480 × 360）、<code>output</code>、<code>log()</code>（附加一行紀錄）、<code>stat()</code>（更新即時狀態）、<code>onStop(fn)</code>（停止時釋放 Mat）、<code>createHandTracker(cv)</code>（第 6 步的手部偵測器）、<code>mirrored</code>（畫面是否為鏡像：範例影片為 false）。<code>onFrame</code> 的參數 <code>t</code> 是從開始執行算起的秒數。</div>':''}
+</div></section>`;
+  alt=!alt;
+});
+$('#nav').innerHTML=navH;$('#main').innerHTML=mainH;
+
+/* ---------- highlighter ---------- */
+const RX=/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")|\b(let|const|var|for|if|else|new|return|function|of|in|while|true|false|null|undefined)\b|\b(cv)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\s*\()/g;
+function hl(code){let out='',last=0,m;RX.lastIndex=0;
+  while((m=RX.exec(code))){out+=esc(code.slice(last,m.index));
+    const c=m[1]?'c':m[2]?'s':m[3]?'k':m[4]?'v':m[5]?'n':'f';
+    out+=`<span class="t-${c}">${esc(m[0])}</span>`;last=RX.lastIndex}
+  return out+esc(code.slice(last))+'\n'}
+
+/* ---------- runners: run a step's code against the shared frame ---------- */
+let cv=null;
+const srcC=document.createElement('canvas');srcC.width=SW;srcC.height=SH;
+const AsyncFn=Object.getPrototypeOf(async function(){}).constructor;
+const errMsg=err=>{let m=err;if(typeof err==='number'&&cv&&cv.exceptionFromPtr){try{m=cv.exceptionFromPtr(err).msg}catch(_){}}return m&&m.message?m.message:String(m)};
+const runners=[];
+/* 第 6 步的手部偵測器原始碼，提供給第 7、8 步使用 */
+const createHandTracker=new Function(HAND_SRC+'\nreturn createHandTracker;')();
+function makeRunner(o){const r=Object.assign({token:0,cb:null,stops:[],visible:false,want:false,t:0,inC:document.createElement('canvas'),mat:null,cap(){}},o);r.inC.width=SW;r.inC.height=SH;runners.push(r);return r}
+function stopRunner(r){r.token++;r.cb=null;const st=r.stops;r.stops=[];st.forEach(f=>{try{f()}catch(_){}})}
+async function startRunner(r){
+  stopRunner(r);if(!cv)return;r.want=true;
+  const tok=r.token;r.log('',true);r.stat('執行中…');r.t=0;
+  if(source==='scene'){if(!r.mat)r.mat=new cv.Mat(SH,SW,cv.CV_8UC4);r.input=r.inC}else r.input=srcC;
+  try{
+    await new AsyncFn('cv','input','output','log','stat','onFrame','onStop','createHandTracker','mirrored',r.code())(cv,r.input,r.out,
+      t=>{if(tok===r.token)r.log(t)},t=>{if(tok===r.token)r.stat(t)},f=>{if(tok===r.token)r.cb=f},f=>r.stops.push(f),createHandTracker,source!=='scene'&&mirror);
+  }catch(err){if(tok===r.token){r.log('✗ 錯誤：'+errMsg(err),'e');r.stat('已停止')}stopRunner(r)}
+}
+const io=new IntersectionObserver(es=>es.forEach(e=>{const r=runners.find(x=>x.el===e.target);if(!r)return;r.visible=e.isIntersecting;
+  if(r.visible&&cv&&!r.want)startRunner(r)}),{rootMargin:'100px'});
+
+/* ---------- editable labs ---------- */
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const labs=STEPS.map(s=>{
+  const sec=document.getElementById(s.id),ta=sec.querySelector('textarea'),pre=sec.querySelector('.ed pre'),
+    logEl=sec.querySelector('.log'),statEl=sec.querySelector('.stat'),capEl=sec.querySelector('.cap'),out=sec.querySelector('canvas.out'),run=sec.querySelector('.run'),key='kgdoc:'+s.id;
+  ta.value=store.get(key)??s.code;
+  const paint=()=>{pre.innerHTML=hl(ta.value);pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft};paint();
+  const r=makeRunner({el:sec,out,run,code:()=>ta.value,
+    log(t,cls){if(cls===true){logEl.textContent='';return}const d=document.createElement('div');if(cls)d.className=cls;d.textContent=t;logEl.appendChild(d);while(logEl.childNodes.length>40)logEl.removeChild(logEl.firstChild);logEl.scrollTop=logEl.scrollHeight},
+    stat(t){statEl.textContent=t},cap(t){capEl.textContent=t}});
+  ta.addEventListener('input',()=>{paint();store.set(key,ta.value===s.code?null:ta.value)});
+  ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft});
+  ta.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(cv)startRunner(r);return}
+    if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'))}});
+  run.addEventListener('click',()=>startRunner(r));
+  sec.querySelector('.stop').addEventListener('click',()=>{stopRunner(r);r.want=true;r.stat('已停止，按「執行」重新開始')});
+  sec.querySelector('.reset').addEventListener('click',()=>{ta.value=s.code;store.set(key,null);paint();startRunner(r)});
+  sec.querySelector('.copy').addEventListener('click',async e=>{const b=e.currentTarget;
+    try{await navigator.clipboard.writeText(ta.value);b.textContent='已複製'}catch(_){ta.select();b.textContent='已選取，請按 ⌘/Ctrl+C'}
+    setTimeout(()=>b.textContent='複製',1600)});
+  io.observe(sec);
+  return r;
+});
+
+
+/* ---------- hero screens: the original code of steps 8 and 3 ---------- */
+const heroCode=id=>STEPS.find(s=>s.id===id).code;
+const h1=makeRunner({el:$('#hero1').parentElement,out:$('#hero1'),code:()=>heroCode('game'),log(){},stat(t){$('#hero1s').textContent=t}});
+const h2=makeRunner({el:$('#hero2').parentElement,out:$('#hero2'),code:()=>heroCode('posture'),log(){},stat(t){$('#hero2s').textContent=t}});
+io.observe(h1.el);io.observe(h2.el);
+
+/* ---------- sources and the frame clock ---------- */
+let source='scene',paused=false,camStream=null,last=0;
+const vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.loop=true;
+const smsg=$('#smsg');
+function setBtn(id){['#sScene','#sVideo','#sCam'].forEach(b=>$(b).classList.toggle('on',b===id))}
+function restartAll(){runners.forEach(r=>{if(r.want)startRunner(r)})}
+function sizeTo(w,h){const s=Math.min(1,480/w);srcC.width=Math.round(w*s);srcC.height=Math.round(h*s)}
+function stopCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}}
+$('#sScene').addEventListener('click',()=>{stopCam();vid.pause();source='scene';srcC.width=SW;srcC.height=SH;setBtn('#sScene');smsg.textContent='來源：範例影片';restartAll()});
+$('#fVideo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;stopCam();vid.srcObject=null;vid.src=URL.createObjectURL(f);e.target.value='';
+  vid.onloadeddata=()=>{sizeTo(vid.videoWidth,vid.videoHeight);source='video';setBtn('#sVideo');vid.play().catch(()=>{});
+    smsg.textContent='來源：上傳的影片（'+srcC.width+' × '+srcC.height+'，循環播放）。開頭約 2 秒畫面中不要有人。';vid.currentTime=0;restartAll()};
+  vid.onerror=()=>smsg.textContent='無法播放這個影片檔，請換成 mp4 或 webm。'});
+$('#sCam').addEventListener('click',async()=>{
+  try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
+    camStream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:360},audio:false});
+    vid.removeAttribute('src');vid.srcObject=camStream;await vid.play();sizeTo(vid.videoWidth,vid.videoHeight);source='video';setBtn('#sCam');
+    smsg.textContent='來源：攝影機。請先離開畫面 2 秒讓程式學習背景，再走回來。';restartAll();
+  }catch(err){smsg.textContent='無法開啟攝影機：claude.ai 檢視器不允許，或權限被拒絕。請改用上傳影片，或依頁尾說明在本機開啟。'}});
+$('#bPause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'繼續':'暫停';if(source==='video')paused?vid.pause():vid.play().catch(()=>{})});
+$('#bRestart').addEventListener('click',()=>{if(source==='video'&&!camStream)vid.currentTime=0;restartAll()});
+
+/* the sample video advances 1/30 s per processed frame, so detection matches the tests even on a slow machine */
+/* 攝影機和上傳的影片預設左右翻轉成鏡像：舉右手時手出現在畫面右邊，和照鏡子一樣。
+   範例影片是面對鏡頭的另一個人，不翻轉：他舉左手時，手在畫面右邊 */
+let mirror=true;
+function drawVideo(){const g=srcC.getContext('2d');g.save();
+  if(mirror){g.translate(srcC.width,0);g.scale(-1,1)}
+  g.drawImage(vid,0,0,srcC.width,srcC.height);g.restore()}
+$('#bMirror').addEventListener('click',e=>{mirror=!mirror;const b=e.currentTarget;b.classList.toggle('on',mirror);b.setAttribute('aria-pressed',mirror);
+  b.textContent='左右翻轉：'+(mirror?'開':'關');if(source!=='scene')restartAll()});
+function produceFor(r){
+  if(source!=='scene')return true;
+  const label=renderFrame(cv,r.mat,r.t);
+  cv.imshow(r.inC,r.mat);
+  r.cap('範例影片 '+(r.t%LOOP).toFixed(1)+' 秒：'+label);return true}
+function tick(ts){
+  requestAnimationFrame(tick);
+  if(!cv||paused||ts-last<33)return;
+  const dt=Math.min(.1,(ts-last)/1000);last=ts;
+  const active=runners.filter(r=>r.cb&&r.visible);if(!active.length)return;
+  if(source!=='scene'){if(vid.readyState<2)return;drawVideo()}
+  for(const r of active){try{produceFor(r);r.cb(r.t);r.t+=source==='scene'?1/30:dt}catch(err){r.log('✗ 錯誤：'+errMsg(err),'e');r.stat('已停止');stopRunner(r)}}
+}
+
+/* ---------- boot ---------- */
+function placeholder(c,txt){const g=c.getContext('2d');g.fillStyle='#0d1117';g.fillRect(0,0,c.width,c.height);g.fillStyle='#8ea69a';g.font='16px Inter,"PingFang TC",sans-serif';g.textAlign='center';g.fillText(txt,c.width/2,c.height/2);g.textAlign='start'}
+runners.forEach(r=>placeholder(r.out,'等待 opencv.js 載入…'));
+function pill(cls,txt){const p=$('#pcv');p.className='pill '+cls;p.lastElementChild.textContent=txt}
+const t0=Date.now();
+const ptick=setInterval(()=>{if(!cv)pill('','opencv.js 載入中（約 10 MB）… '+Math.round((Date.now()-t0)/1000)+' 秒')},1000);
+function cvReady(m){if(cv||!m||!m.Mat)return;cv=m;clearInterval(cvPoll);clearInterval(ptick);
+  pill('ok','opencv.js 已就緒（'+((Date.now()-t0)/1000).toFixed(1)+' 秒）');
+  labs.forEach(l=>l.run.disabled=false);runners.forEach(r=>{if(r.visible)startRunner(r);else r.stat&&r.stat('捲到這裡時開始執行')});
+  requestAnimationFrame(tick)}
+const cvPoll=setInterval(()=>{if(window.cv&&window.cv.Mat)cvReady(window.cv)},250);
+window.__cvLoaded=()=>{const c=window.cv;if(!c)return window.__cvFail();if(c.Mat)return cvReady(c);
+  if(typeof c.then==='function')c.then(m=>cvReady(m&&m.Mat?m:window.cv));else c.onRuntimeInitialized=()=>cvReady(c)};
+window.__cvFail=()=>{clearInterval(cvPoll);clearInterval(ptick);pill('bad','opencv.js 載入失敗，請檢查網路後重新整理');runners.forEach(r=>r.stat('opencv.js 未載入，無法執行'))};
+}
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js" onload="window.__cvLoaded&&window.__cvLoaded()" onerror="window.__cvFail&&window.__cvFail()"></script>
+</body>
+</html>

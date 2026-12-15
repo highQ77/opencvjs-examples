@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCV.js 分步教學</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a lab notebook you can actually run
+   IDEA a bench of small image-processing experiments, each with its recipe and its result plate
+   PICTURE a pipeline strip: one sample photo flowing through gray, edges and contours, computed live by opencv.js
+   COLOUR white ground, ink #0b0b10, signal green #00a862 band, mist #eafaf2, dark code panels
+   TYPE Space Grotesk + Inter, JetBrains Mono for code, PingFang/Noto Sans TC for Chinese
+   LAYOUT title band with the strip beneath; each step: text across, then editor | input/output plates; stack below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mute:light-dark(#4a5250,#9fb5aa);--g:#00a862;--gd:light-dark(#007a47,#3fd18f);--mist:light-dark(#eafaf2,#0d2219);--line:light-dark(#d5e6dc,#1d3a2c);--code:#0d1117;--err:light-dark(#b3123b,#ff7a96)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk","PingFang TC","Noto Sans TC",sans-serif;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);font-weight:700}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--g);color:#04130b}
+.hero .top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.hero p{margin:12px 0 0;font-size:17px;max-width:62ch}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:8px;background:#04130b;color:#eafaf2;border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:#f7c948;display:block}
+.pill.ok i{background:#3fe09a}.pill.bad i{background:#ff5c7a}
+.btn{font:600 15px/1 Inter,"PingFang TC",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.btn:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #f7c948;outline-offset:2px}
+.btn.solid{background:var(--g);border-color:var(--g);color:#04130b}
+.btn.solid:hover{background:#00c070}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.hero .btn{border-color:#04130b}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:28px}
+.strip figure{margin:0;background:#04130b;border-radius:12px;padding:8px;color:#eafaf2}
+.strip canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;border-radius:6px;background:#1a2a22}
+.strip figcaption{font-size:14px;padding:8px 4px 2px;display:flex;justify-content:space-between;gap:8px}
+.strip figcaption code{color:#7fe8b6;font:13px "JetBrains Mono",monospace}
+nav.scroll{position:relative;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+nav.scroll a:hover{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.step{border-bottom:1px solid var(--line)}
+.step:nth-child(even){background:var(--mist)}
+.step .k{font:600 15px "Space Grotesk","PingFang TC",sans-serif;color:var(--gd);margin:0 0 6px}
+.intro{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px 48px;margin-bottom:22px}
+.intro p{margin:10px 0 0;max-width:68ch}
+.api{list-style:none;margin:0;padding:0;align-self:end;display:grid;gap:6px}
+.api li{font-size:14px;color:var(--mute)}
+.api code{font:13px "JetBrains Mono",monospace;color:var(--ink);background:color-mix(in srgb,var(--g) 14%,transparent);padding:2px 6px;border-radius:5px}
+.lab{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.edbox{background:var(--code);border-radius:14px;overflow:hidden;color:#e6edf3;box-shadow:0 0 0 1px #1f2a24}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #222c27}
+.bar .btn{min-height:40px;font-size:14px;border-color:#3a4a42;color:#e6edf3}
+.bar .btn.solid{color:#04130b;border-color:var(--g)}
+.bar small{margin-left:auto;color:#8ea69a;font-size:13px}
+.ed{position:relative;height:var(--h,340px);font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,monospace}
+.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:14px 16px;border:0;font:inherit;white-space:pre;overflow:auto;tab-size:2;letter-spacing:0}
+.ed pre{pointer-events:none;color:#e6edf3}
+.ed textarea{background:transparent;color:transparent;caret-color:#7fe8b6;resize:none;outline:none}
+.ed textarea::selection{background:#2d5a45;color:transparent}
+.t-c{color:#7d8f87;font-style:italic}.t-s{color:#a5d6ff}.t-k{color:#ff7b9c}.t-n{color:#f2cc60}.t-v{color:#3fe09a;font-weight:600}.t-f{color:#d2a8ff}
+.hint{margin:0;padding:10px 16px;border-top:1px solid #222c27;font-size:14px;color:#b9cbc2;background:#101a15}
+.hint b{color:#f2cc60;font-weight:600}
+.view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.view figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
+.view figcaption{font-size:14px;color:var(--mute);padding:2px 4px 6px}
+.view canvas{display:block;width:100%;height:auto;border-radius:6px;background:repeating-conic-gradient(color-mix(in srgb,var(--ink) 8%,transparent) 0 25%,transparent 0 50%) 0 0/16px 16px}
+.view .out{grid-column:1/-1}
+.log{grid-column:1/-1;margin:0;background:var(--code);color:#cfe9dc;border-radius:10px;padding:10px 14px;min-height:46px;font:13px/1.6 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .e{color:#ff8fa6}
+.note{background:var(--bg);border:1px solid var(--line);border-left:0;border-radius:12px;padding:14px 18px;margin-top:20px;font-size:15px}
+.note code,p code{font:13.5px "JetBrains Mono",monospace;background:color-mix(in srgb,var(--g) 14%,transparent);padding:1px 5px;border-radius:4px}
+footer{color:var(--mute);font-size:14px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+@media(max-width:900px){.hero .top,.intro,.lab{grid-template-columns:minmax(0,1fr)}.tools{justify-content:flex-start}}
+@media(max-width:600px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.ed{--h:300px;font-size:13px}.bar small{display:none}}
+@media(prefers-reduced-motion:no-preference){.pill i{animation:pulse 1.2s ease-in-out infinite}.pill.ok i,.pill.bad i{animation:none}}
+@keyframes pulse{50%{opacity:.3}}
+.series{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:8px max(5vw,16px);background:#04130b;color:#cfe9dc;font:14px/1.4 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}.series>span{color:#7fe8b6;font-weight:600;margin-right:6px}.series a{color:#e6f2eb;text-decoration:none;padding:6px 10px;border-radius:999px}.series a:hover{background:rgba(255,255,255,.12)}.series a[aria-current=page]{background:#00a862;color:#04130b;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="series" aria-label="OpenCV.js 系列"><span>OpenCV.js 系列</span><a href="index.html" aria-current="page">分步教學</a><a href="motion-tracking/index.html">移動偵測與追蹤</a><a href="gesture-pose/index.html">手勢與肢體辨識</a><a href="kinect-gesture/index.html">體感：全身</a><a href="kinect-gesture-half/index.html">體感：半身</a></nav>
+<header class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>OpenCV.js 分步教學</h1>
+        <p>在瀏覽器裡直接跑 OpenCV。十個步驟，從讀取影像一路做到輪廓與圓形偵測；每段程式碼都能修改，按「執行」或 <b>Ctrl/⌘ + Enter</b> 立刻看到結果。</p>
+      </div>
+      <div class="tools">
+        <span class="pill" id="status"><i></i><span id="stxt">正在載入 opencv.js（約 10 MB）…</span></span>
+        <label class="btn" for="file">換一張圖片</label>
+        <input type="file" id="file" accept="image/*">
+        <button class="btn" id="sample" type="button">還原範例圖</button>
+      </div>
+    </div>
+    <div class="strip" id="strip">
+      <figure><canvas id="h0" width="480" height="320"></canvas><figcaption>原圖<code>imread</code></figcaption></figure>
+      <figure><canvas id="h1" width="480" height="320"></canvas><figcaption>灰階<code>cvtColor</code></figcaption></figure>
+      <figure><canvas id="h2" width="480" height="320"></canvas><figcaption>邊緣<code>Canny</code></figcaption></figure>
+      <figure><canvas id="h3" width="480" height="320"></canvas><figcaption>輪廓<code>findContours</code></figcaption></figure>
+    </div>
+  </div>
+</header>
+<nav class="scroll" id="nav" aria-label="步驟"></nav>
+<main id="steps"></main>
+<footer class="band"><div class="wrap">範例圖由頁面程式繪製，可用「換一張圖片」改用你自己的照片（只在瀏覽器內處理，不會上傳）。opencv.js 版本：4.10.0，由 jsDelivr 載入。修改過的程式碼會記在這台瀏覽器，按「重設」可還原。</div></footer>
+<script>
+{
+const STEPS=[
+{id:'load',t:'載入 opencv.js 並讀取影像',p:'opencv.js 是 OpenCV 編譯成 WebAssembly 的版本。用 <code>&lt;script&gt;</code> 載入後，等 <code>cv</code> 初始化完成就能使用。影像在 OpenCV 裡是 <code>cv.Mat</code>：<code>cv.imread</code> 從 canvas 或 img 讀入（RGBA 四通道），<code>cv.imshow</code> 畫回 canvas。',
+api:[['cv.imread(el)','讀入成 Mat'],['cv.imshow(el, mat)','顯示到 canvas'],['mat.delete()','釋放記憶體']],
+hint:'把矩形顏色改成 <b>new cv.Scalar(0, 0, 255, 255)</b>（藍色），或改動文字位置。',
+code:`// input / output 是本步驟左右兩個 canvas
+let src = cv.imread(input);
+log('尺寸：' + src.cols + ' x ' + src.rows);
+log('通道數：' + src.channels() + '，型別 CV_8UC4 = ' + (src.type() === cv.CV_8UC4));
+
+// 畫一個框和一行字（顏色順序是 R, G, B, A）
+cv.rectangle(src, new cv.Point(16, 16), new cv.Point(230, 70),
+             new cv.Scalar(255, 0, 0, 255), 3);
+cv.putText(src, 'Hello OpenCV', new cv.Point(28, 52),
+           cv.FONT_HERSHEY_SIMPLEX, 0.9, new cv.Scalar(0, 0, 0, 255), 2);
+
+cv.imshow(output, src);
+src.delete();   // Mat 不會被自動回收，用完一定要 delete`},
+{id:'gray',t:'色彩空間轉換：灰階',p:'多數演算法（閾值、邊緣、輪廓）都在單通道灰階圖上進行。<code>cv.cvtColor</code> 負責所有色彩空間轉換；canvas 讀進來是 RGBA，所以用 <code>COLOR_RGBA2GRAY</code>。',
+api:[['cv.cvtColor(src, dst, code)','轉換色彩空間'],['cv.COLOR_RGBA2GRAY','RGBA → 灰階'],['cv.mean(mat)','各通道平均值']],
+hint:'試試 <b>cv.COLOR_RGBA2RGB</b> 後再轉 <b>cv.COLOR_RGB2HSV</b>，看看 HSV 直接顯示會是什麼樣子。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+
+log('灰階通道數：' + gray.channels());
+log('平均亮度：' + cv.mean(gray)[0].toFixed(1) + ' / 255');
+
+cv.imshow(output, gray);
+src.delete(); gray.delete();`},
+{id:'color',t:'用 HSV 挑出特定顏色',p:'RGB 很難描述「藍色」，HSV 把色相 H 分離出來就容易多了。OpenCV 的 H 範圍是 0–180。先建立遮罩 <code>cv.inRange</code>，再用 <code>cv.bitwise_and</code> 只保留遮罩內的像素。',
+api:[['cv.inRange(src, low, high, mask)','範圍內為 255'],['cv.bitwise_and(a, b, dst, mask)','套用遮罩'],['cv.countNonZero(mask)','計算選到幾個像素']],
+hint:'把 H 範圍改成 <b>[15, 35]</b> 挑出金色硬幣，或 <b>[0, 8]</b> 挑出紅色方塊。',
+code:`let src = cv.imread(input);
+let rgb = new cv.Mat(), hsv = new cv.Mat();
+cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+
+// 藍色：H 95–130，S 與 V 不要太低
+let low  = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [95, 80, 50, 0]);
+let high = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [130, 255, 255, 0]);
+let mask = new cv.Mat();
+cv.inRange(hsv, low, high, mask);
+log('選到的像素：' + cv.countNonZero(mask));
+
+let dst = new cv.Mat();
+cv.bitwise_and(src, src, dst, mask);
+cv.imshow(output, dst);
+[src, rgb, hsv, low, high, mask, dst].forEach(m => m.delete());`},
+{id:'blur',t:'濾波：模糊與去雜訊',p:'範例圖上撒了黑白雜點（椒鹽雜訊）。高斯模糊會把雜點抹開，中值濾波則幾乎能完全去除它們，同時保留邊緣。核心大小必須是正奇數。',
+api:[['cv.GaussianBlur(src, dst, ksize, sigma)','高斯模糊'],['cv.medianBlur(src, dst, k)','中值濾波'],['cv.bilateralFilter','保邊平滑']],
+hint:'把 <b>useMedian</b> 改成 <b>false</b> 比較高斯模糊；或把核心改成 <b>15</b> 看更強的效果。',
+code:`let src = cv.imread(input);
+let dst = new cv.Mat();
+let useMedian = true;
+let k = 5;            // 正奇數
+
+if (useMedian) {
+  cv.medianBlur(src, dst, k);
+  log('中值濾波，k = ' + k);
+} else {
+  cv.GaussianBlur(src, dst, new cv.Size(k, k), 0, 0, cv.BORDER_DEFAULT);
+  log('高斯模糊，ksize = ' + k + 'x' + k);
+}
+
+cv.imshow(output, dst);
+src.delete(); dst.delete();`},
+{id:'thresh',t:'閾值化：變成黑白二值圖',p:'閾值化把灰階圖分成前景與背景。固定閾值要自己挑數字；加上 <code>THRESH_OTSU</code> 會自動計算最佳閾值並回傳。光線不均時改用 <code>adaptiveThreshold</code>。',
+api:[['cv.threshold(src, dst, t, max, type)','全域閾值，回傳實際閾值'],['cv.THRESH_BINARY_INV','反相：暗處變白'],['cv.adaptiveThreshold','區域自適應閾值']],
+hint:'把 <b>mode</b> 改成 <b>\'adaptive\'</b>，或改成 <b>\'fixed\'</b> 並調整 <b>120</b> 這個閾值。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat(), dst = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+cv.medianBlur(gray, gray, 5);   // 先去雜點，結果更乾淨
+
+let mode = 'otsu';   // 'otsu' | 'fixed' | 'adaptive'
+if (mode === 'otsu') {
+  let t = cv.threshold(gray, dst, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+  log('Otsu 自動選出的閾值：' + t);
+} else if (mode === 'fixed') {
+  cv.threshold(gray, dst, 120, 255, cv.THRESH_BINARY_INV);
+} else {
+  cv.adaptiveThreshold(gray, dst, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C,
+                       cv.THRESH_BINARY_INV, 15, 4);
+}
+
+cv.imshow(output, dst);
+src.delete(); gray.delete(); dst.delete();`},
+{id:'canny',t:'Canny 邊緣偵測',p:'Canny 找出亮度變化劇烈的地方。兩個閾值構成「滯後門檻」：梯度高於上限一定是邊，介於兩者之間的只有連到強邊時才保留。一般上下限比例約 2:1 到 3:1。',
+api:[['cv.Canny(src, dst, low, high)','邊緣偵測'],['cv.Sobel','單方向梯度'],['cv.Laplacian','二階導數邊緣']],
+hint:'把 <b>low</b> 降到 <b>10</b> 會出現更多細碎邊緣；拿掉模糊那一行看看雜訊的影響。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat(), edges = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+cv.medianBlur(gray, gray, 5);
+
+let low = 50, high = 150;
+cv.Canny(gray, edges, low, high, 3, false);
+log('邊緣像素數：' + cv.countNonZero(edges));
+
+cv.imshow(output, edges);
+src.delete(); gray.delete(); edges.delete();`},
+{id:'morph',t:'形態學：侵蝕、膨脹、開運算',p:'形態學操作在二值圖上用一個「結構元素」掃過影像。侵蝕讓白色區域縮小，膨脹讓它變大；開運算（先侵蝕再膨脹）去除小白點，閉運算（先膨脹再侵蝕）填補小黑洞。',
+api:[['cv.getStructuringElement(shape, size)','建立核心'],['cv.erode / cv.dilate','侵蝕 / 膨脹'],['cv.morphologyEx(src, dst, op, k)','開、閉、梯度…']],
+hint:'把 <b>cv.MORPH_OPEN</b> 換成 <b>cv.MORPH_GRADIENT</b> 得到輪廓線，或把核心加大到 <b>15</b>。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat(), bin = new cv.Mat(), dst = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+// 不先去雜點，故意讓二值圖帶著雜訊
+cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+log('處理前白色像素：' + cv.countNonZero(bin));
+
+let kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
+cv.morphologyEx(bin, dst, cv.MORPH_OPEN, kernel);
+log('開運算後白色像素：' + cv.countNonZero(dst));
+
+cv.imshow(output, dst);
+[src, gray, bin, dst, kernel].forEach(m => m.delete());`},
+{id:'contour',t:'找輪廓、量面積、畫外框',p:'<code>cv.findContours</code> 在二值圖上找出每個白色區塊的邊界，存進 <code>cv.MatVector</code>。逐一取出後可以計算面積、外接矩形、周長，再畫回原圖。',
+api:[['cv.findContours(bin, contours, hier, mode, method)','找輪廓'],['cv.contourArea(c)','面積'],['cv.boundingRect(c)','外接矩形 {x, y, width, height}']],
+hint:'把 <b>minArea</b> 改成 <b>3000</b> 只留大物件；或用 <b>cv.drawContours(src, contours, i, color, 2)</b> 畫出真正的輪廓。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat(), bin = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+cv.medianBlur(gray, gray, 5);
+cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+
+let contours = new cv.MatVector(), hierarchy = new cv.Mat();
+cv.findContours(bin, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+let minArea = 300, count = 0;
+let green = new cv.Scalar(0, 168, 98, 255);
+for (let i = 0; i < contours.size(); i++) {
+  let c = contours.get(i);
+  let area = cv.contourArea(c);
+  if (area > minArea) {
+    let r = cv.boundingRect(c);
+    cv.rectangle(src, new cv.Point(r.x, r.y),
+                 new cv.Point(r.x + r.width, r.y + r.height), green, 2);
+    cv.putText(src, String(Math.round(area)), new cv.Point(r.x, r.y - 5),
+               cv.FONT_HERSHEY_SIMPLEX, 0.45, new cv.Scalar(0, 0, 0, 255), 1);
+    count++;
+  }
+  c.delete();
+}
+log('輪廓總數：' + contours.size() + '，面積 > ' + minArea + ' 的物件：' + count);
+
+cv.imshow(output, src);
+[src, gray, bin, hierarchy].forEach(m => m.delete());
+contours.delete();`},
+{id:'warp',t:'幾何變換：縮放與旋轉',p:'<code>cv.getRotationMatrix2D</code> 產生 2×3 的仿射矩陣（旋轉中心、角度、縮放），再交給 <code>cv.warpAffine</code> 套用。只改大小用 <code>cv.resize</code>；做透視校正則用 <code>getPerspectiveTransform</code> 與 <code>warpPerspective</code>。',
+api:[['cv.getRotationMatrix2D(center, angle, scale)','旋轉矩陣'],['cv.warpAffine(src, dst, M, size)','仿射變換'],['cv.resize(src, dst, size)','縮放'],['cv.flip(src, dst, code)','翻轉']],
+hint:'把 <b>angle</b> 改成 <b>-45</b>、<b>scale</b> 改成 <b>1.2</b>，或在最後加上 <b>cv.flip(dst, dst, 1)</b> 左右翻轉。',
+code:`let src = cv.imread(input);
+let dst = new cv.Mat();
+
+let angle = 30;     // 逆時針角度
+let scale = 0.8;
+let center = new cv.Point(src.cols / 2, src.rows / 2);
+let M = cv.getRotationMatrix2D(center, angle, scale);
+log('仿射矩陣：' + Array.from(M.data64F).map(v => v.toFixed(3)).join(', '));
+
+cv.warpAffine(src, dst, M, new cv.Size(src.cols, src.rows),
+              cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255, 255, 255, 255));
+
+cv.imshow(output, dst);
+src.delete(); dst.delete(); M.delete();`},
+{id:'hough',t:'霍夫轉換偵測圓形',p:'<code>cv.HoughCircles</code> 在灰階圖上找圓，結果是一個 1×N 的 Mat，每個圓佔三個 float：x、y、半徑。參數依序是解析度比例、圓心最小距離、Canny 上限、累加器閾值（越小找到越多）、最小與最大半徑。',
+api:[['cv.HoughCircles(gray, circles, method, dp, minDist, p1, p2, minR, maxR)','找圓'],['circles.data32F','讀取 x, y, r'],['cv.HoughLinesP','找線段']],
+hint:'把累加器閾值 <b>30</b> 降到 <b>15</b> 會出現誤判；把 <b>maxR</b> 改小只找小硬幣。',
+code:`let src = cv.imread(input);
+let gray = new cv.Mat(), circles = new cv.Mat();
+cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+cv.medianBlur(gray, gray, 5);
+
+let minR = 15, maxR = 60;
+cv.HoughCircles(gray, circles, cv.HOUGH_GRADIENT, 1, 30, 100, 30, minR, maxR);
+
+let pink = new cv.Scalar(224, 17, 95, 255);
+for (let i = 0; i < circles.cols; i++) {
+  let x = circles.data32F[i * 3];
+  let y = circles.data32F[i * 3 + 1];
+  let r = circles.data32F[i * 3 + 2];
+  cv.circle(src, new cv.Point(x, y), r, pink, 3);
+  cv.circle(src, new cv.Point(x, y), 3, pink, -1);
+  log('圓 ' + (i + 1) + '：中心 (' + Math.round(x) + ', ' + Math.round(y) + ')，半徑 ' + Math.round(r));
+}
+if (circles.cols === 0) log('沒有找到圓，試著降低累加器閾值');
+
+cv.imshow(output, src);
+src.delete(); gray.delete(); circles.delete();`}
+];
+
+const $=s=>document.querySelector(s);
+const nav=$('#nav'),main=$('#steps');
+nav.innerHTML=STEPS.map((s,i)=>`<a href="#${s.id}">${i+1}. ${s.t.split('：')[0]}</a>`).join('');
+main.innerHTML=STEPS.map((s,i)=>`<section class="band step" id="${s.id}"><div class="wrap">
+<div class="intro"><div><p class="k">第 ${i+1} 步</p><h2>${s.t}</h2><p>${s.p}</p></div>
+<ul class="api">${s.api.map(a=>`<li><code>${a[0]}</code> ${a[1]}</li>`).join('')}</ul></div>
+<div class="lab"><div class="edbox">
+<div class="bar"><button class="btn solid run" type="button" disabled>▶ 執行</button><button class="btn reset" type="button">重設</button><button class="btn copy" type="button">複製</button><small>Ctrl/⌘ + Enter 執行</small></div>
+<div class="ed" style="--h:${Math.min(560,Math.max(300,s.code.split('\n').length*22.4+30))}px"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="第 ${i+1} 步程式碼" id="code-${s.id}"></textarea></div>
+<p class="hint">試試看：${s.hint}</p></div>
+<div class="view"><figure><figcaption>輸入 input</figcaption><canvas class="in"></canvas></figure><figure><figcaption>輸出 output</figcaption><canvas class="out-c"></canvas></figure><pre class="log">等待 opencv.js 載入…</pre></div>
+</div>${i===0?'<div class="note">載入方式：<code>&lt;script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"&gt;&lt;/script&gt;</code>，然後在 <code>cv.onRuntimeInitialized</code>（或 <code>await cv</code>）之後才呼叫任何函式。本頁的每段程式都可以直接使用 <code>cv</code>、<code>input</code>、<code>output</code> 和 <code>log()</code>。</div>':''}
+</div></section>`).join('');
+
+/* syntax highlighter */
+const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const RX=/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")|\b(let|const|var|for|if|else|new|return|function|of|in|while|break|continue|true|false|null|undefined)\b|\b(cv)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\s*\()/g;
+function hl(code){let out='',last=0,m;RX.lastIndex=0;
+  while((m=RX.exec(code))){out+=esc(code.slice(last,m.index));
+    const c=m[1]?'c':m[2]?'s':m[3]?'k':m[4]?'v':m[5]?'n':'f';
+    out+=`<span class="t-${c}">${esc(m[0])}</span>`;last=RX.lastIndex}
+  return out+esc(code.slice(last))+'\n'}
+
+let cv=null,srcCanvas=document.createElement('canvas');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+
+const labs=STEPS.map((s,i)=>{
+  const sec=main.children[i],ta=sec.querySelector('textarea'),pre=sec.querySelector('.ed pre'),
+    log=sec.querySelector('.log'),inC=sec.querySelector('canvas.in'),outC=sec.querySelector('canvas.out-c'),
+    run=sec.querySelector('.run'),key='ocvdoc:'+s.id;
+  ta.value=store.get(key)??s.code;
+  const paint=()=>{pre.innerHTML=hl(ta.value);pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft};
+  paint();
+  ta.addEventListener('input',()=>{paint();store.set(key,ta.value===s.code?null:ta.value)});
+  ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft});
+  ta.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();exec();return}
+    if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();const a=ta.selectionStart,b=ta.selectionEnd;
+      ta.setRangeText('  ',a,b,'end');ta.dispatchEvent(new Event('input'))}
+  });
+  function exec(){
+    if(!cv)return;
+    log.textContent='';
+    const write=(t,cls)=>{const d=document.createElement('div');if(cls)d.className=cls;d.textContent=t;log.appendChild(d)};
+    const ctx=outC.getContext('2d');outC.width=inC.width;outC.height=inC.height;ctx.clearRect(0,0,outC.width,outC.height);
+    const t0=performance.now();
+    try{
+      new Function('cv','input','output','log',ta.value)(cv,inC,outC,(...a)=>write(a.join(' ')));
+      write('✓ 完成，耗時 '+(performance.now()-t0).toFixed(1)+' ms');
+    }catch(err){
+      let msg=err;
+      if(typeof err==='number'&&cv.exceptionFromPtr){try{msg=cv.exceptionFromPtr(err).msg}catch(_){}}
+      write('✗ 錯誤：'+(msg&&msg.message?msg.message:msg),'e');
+    }
+  }
+  run.addEventListener('click',exec);
+  sec.querySelector('.reset').addEventListener('click',()=>{ta.value=s.code;store.set(key,null);paint();exec()});
+  sec.querySelector('.copy').addEventListener('click',async e=>{const b=e.currentTarget;
+    try{await navigator.clipboard.writeText(ta.value);b.textContent='已複製'}catch(_){ta.select();b.textContent='已選取，請按 ⌘/Ctrl+C'}
+    setTimeout(()=>b.textContent='複製',1600)});
+  return {inC,run,exec,log};
+});
+
+/* sample image: a tabletop with coins, shapes and salt-and-pepper noise */
+function drawSample(){
+  const W=480,H=320,c=srcCanvas;c.width=W;c.height=H;const g=c.getContext('2d');
+  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#f1ede4');bg.addColorStop(1,'#d9d2c4');
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  const coin=(x,y,r,a,b)=>{g.fillStyle='rgba(60,45,20,.22)';g.beginPath();g.ellipse(x+5,y+6,r,r*.96,0,0,7);g.fill();
+    const rg=g.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);rg.addColorStop(0,a);rg.addColorStop(1,b);
+    g.fillStyle=rg;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=2;g.beginPath();g.arc(x,y,r*.78,0,7);g.stroke()};
+  coin(80,90,40,'#ffe28a','#b8860b');coin(190,230,34,'#ffe28a','#b8860b');coin(395,250,28,'#ffe28a','#b8860b');
+  coin(300,85,32,'#7fb2ff','#1f4fb8');coin(90,240,24,'#7fb2ff','#1f4fb8');
+  g.save();g.translate(250,170);g.rotate(-.3);g.fillStyle='rgba(60,45,20,.22)';g.fillRect(-36,-22,80,52);
+  g.fillStyle='#d7263d';g.fillRect(-40,-28,80,52);g.restore();
+  g.fillStyle='rgba(60,45,20,.22)';g.beginPath();g.moveTo(416,40);g.lineTo(466,140);g.lineTo(366,140);g.fill();
+  g.fillStyle='#1d6b4a';g.beginPath();g.moveTo(410,34);g.lineTo(460,134);g.lineTo(360,134);g.closePath();g.fill();
+  g.fillStyle='#1b1b1f';g.font='bold 22px "Space Grotesk",sans-serif';g.fillText('OpenCV.js',300,300);
+  for(let i=0;i<900;i++){g.fillStyle=rnd()<.5?'#000':'#fff';g.fillRect(rnd()*W|0,rnd()*H|0,2,2)}
+}
+function loadSource(img){
+  const max=480,s=Math.min(1,max/img.width),W=Math.round(img.width*s),H=Math.round(img.height*s);
+  srcCanvas.width=W;srcCanvas.height=H;srcCanvas.getContext('2d').drawImage(img,0,0,W,H);
+}
+function spread(){
+  for(const L of labs){L.inC.width=srcCanvas.width;L.inC.height=srcCanvas.height;L.inC.getContext('2d').drawImage(srcCanvas,0,0)}
+  const h0=$('#h0');h0.width=srcCanvas.width;h0.height=srcCanvas.height;h0.getContext('2d').drawImage(srcCanvas,0,0);
+  if(cv){hero();labs.forEach(L=>L.exec())}
+}
+function hero(){
+  try{
+    const src=cv.imread(srcCanvas),gray=new cv.Mat(),edges=new cv.Mat(),bin=new cv.Mat();
+    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.imshow('h1',gray);
+    cv.medianBlur(gray,gray,5);cv.Canny(gray,edges,50,150);cv.imshow('h2',edges);
+    cv.threshold(gray,bin,0,255,cv.THRESH_BINARY_INV+cv.THRESH_OTSU);
+    const cs=new cv.MatVector(),hi=new cv.Mat();cv.findContours(bin,cs,hi,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+    for(let i=0;i<cs.size();i++){const c=cs.get(i);if(cv.contourArea(c)>300)cv.drawContours(src,cs,i,new cv.Scalar(0,168,98,255),3);c.delete()}
+    cv.imshow('h3',src);[src,gray,edges,bin,hi,cs].forEach(m=>m.delete());
+  }catch(e){console.error(e)}
+}
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  const img=new Image();img.onload=()=>{loadSource(img);URL.revokeObjectURL(img.src);spread()};img.src=URL.createObjectURL(f)});
+$('#sample').addEventListener('click',()=>{drawSample();spread()});
+
+/* opencv.js boot */
+const pill=$('#status'),stxt=$('#stxt'),t0=Date.now();
+const tick=setInterval(()=>{if(!cv)stxt.textContent='正在載入 opencv.js（約 10 MB）… '+Math.round((Date.now()-t0)/1000)+' 秒'},1000);
+function ready(m){
+  if(cv||!m||!m.Mat)return;cv=m;clearInterval(tick);clearInterval(poll);
+  pill.className='pill ok';stxt.textContent='opencv.js '+(String(cv.getBuildInformation?.()||'').match(/Version control:\s*(\S+)/)?.[1]||'4.10')+' 已就緒，載入 '+((Date.now()-t0)/1000).toFixed(1)+' 秒';
+  labs.forEach(L=>L.run.disabled=false);spread();
+}
+const poll=setInterval(()=>{if(window.cv&&window.cv.Mat)ready(window.cv)},250);
+window.__cvLoaded=()=>{const c=window.cv;if(!c)return window.__cvFail();
+  if(c.Mat)return ready(c);
+  if(typeof c.then==='function')c.then(m=>ready(m&&m.Mat?m:window.cv));
+  else c.onRuntimeInitialized=()=>ready(c)};
+window.__cvFail=()=>{clearInterval(tick);pill.className='pill bad';stxt.textContent='opencv.js 載入失敗，請檢查網路後重新整理';
+  labs.forEach(L=>L.log.textContent='opencv.js 未載入，無法執行')};
+
+drawSample();spread();
+if(document.fonts)document.fonts.ready.then(()=>{if(srcCanvas.dataset.user)return;drawSample();spread()});
+$('#file').addEventListener('change',()=>srcCanvas.dataset.user='1');
+$('#sample').addEventListener('click',()=>delete srcCanvas.dataset.user);
+}
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js" onload="window.__cvLoaded&&window.__cvLoaded()" onerror="window.__cvFail&&window.__cvFail()"></script>
+</body>
+</html>

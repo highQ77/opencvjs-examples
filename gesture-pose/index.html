@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手勢與肢體動作辨識</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a lab notebook you can run, sibling of the OpenCV.js tutorial
+   IDEA a motion-capture bench: skeletons of hands and bodies drawn from keypoints, every recipe editable
+   PICTURE two live plates in the title band: a hand skeleton cycling gestures, a body skeleton counting squats
+   COLOUR white ground, ink #0b0b10, signal green #00a862 band, mist #eafaf2, dark plates with green bones and pink joints
+   TYPE Space Grotesk + Inter, JetBrains Mono for code, PingFang/Noto Sans TC for Chinese
+   LAYOUT title across, two plates beneath; parts A/B/C as bands; each step: text, then editor | plates; stack below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mute:light-dark(#4a5250,#9fb5aa);--g:#00a862;--gd:light-dark(#007a47,#3fd18f);--mist:light-dark(#eafaf2,#0d2219);--line:light-dark(#d5e6dc,#1d3a2c);--code:#0d1117}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","PingFang TC","Noto Sans TC",sans-serif;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:clamp(22px,2.6vw,28px)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--g);color:#04130b}
+.hero .top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px 48px;align-items:end}
+.hero p{margin:12px 0 0;font-size:17px;max-width:64ch}
+.pills{display:grid;gap:8px;justify-items:start}
+.pill{display:inline-flex;align-items:center;gap:8px;background:#04130b;color:#eafaf2;border-radius:999px;padding:8px 14px;font-size:14px}
+.pill i{width:9px;height:9px;border-radius:50%;background:#f7c948;display:block;flex:none}
+.pill.ok i{background:#3fe09a}.pill.bad i{background:#ff5c7a}
+.plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:28px}
+.plate{margin:0;background:#04130b;border-radius:14px;padding:10px;color:#eafaf2}
+.plate canvas{display:block;width:100%;height:auto;border-radius:8px;background:#0d1117}
+.plate figcaption{display:flex;justify-content:space-between;gap:12px;padding:10px 4px 2px;font-size:15px}
+.plate b{font:700 20px "Space Grotesk","PingFang TC",sans-serif;color:#7fe8b6;white-space:nowrap}
+nav.scroll{z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+nav.scroll a:hover{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.part{background:#04130b;color:#eafaf2}
+.part .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px 48px;align-items:end}
+.part p{margin:0;color:#b9cbc2;max-width:68ch}
+.part .k{color:#3fe09a;font:600 15px "Space Grotesk","PingFang TC",sans-serif;margin:0 0 8px}
+.step{border-bottom:1px solid var(--line)}
+.step.alt{background:var(--mist)}
+.step .k{font:600 15px "Space Grotesk","PingFang TC",sans-serif;color:var(--gd);margin:0 0 6px}
+.intro{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px 48px;margin-bottom:22px}
+.intro p{margin:10px 0 0;max-width:68ch}
+.api{list-style:none;margin:0;padding:0;align-self:end;display:grid;gap:6px}
+.api li{font-size:14px;color:var(--mute)}
+code{font:13.5px "JetBrains Mono",monospace;background:color-mix(in srgb,var(--g) 14%,transparent);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.api code{color:var(--ink)}
+.lab{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.edbox{background:var(--code);border-radius:14px;overflow:hidden;color:#e6edf3;box-shadow:0 0 0 1px #1f2a24}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #222c27}
+.btn{font:600 15px/1 Inter,"PingFang TC",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.btn:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible+span{outline:3px solid #f7c948;outline-offset:2px}
+.btn.solid{background:var(--g);border-color:var(--g);color:#04130b}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.bar .btn{min-height:40px;font-size:14px;border-color:#3a4a42;color:#e6edf3}
+.bar .btn.solid{color:#04130b;border-color:var(--g)}
+.bar small{margin-left:auto;color:#8ea69a;font-size:13px}
+.ed{position:relative;height:var(--h,340px);font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,monospace}
+.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:14px 16px;border:0;font:inherit;white-space:pre;overflow:auto;tab-size:2}
+.ed pre{pointer-events:none;color:#e6edf3}
+.ed textarea{background:transparent;color:transparent;caret-color:#7fe8b6;resize:none;outline:none}
+.ed textarea::selection{background:#2d5a45;color:transparent}
+.t-c{color:#7d8f87;font-style:italic}.t-s{color:#a5d6ff}.t-k{color:#ff7b9c}.t-n{color:#f2cc60}.t-v{color:#3fe09a;font-weight:600}.t-f{color:#d2a8ff}
+.hint{margin:0;padding:10px 16px;border-top:1px solid #222c27;font-size:14px;color:#b9cbc2;background:#101a15}
+.hint b{color:#f2cc60;font-weight:600}
+.view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.view figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
+.view figure.wide{grid-column:1/-1}
+.view figcaption{font-size:14px;color:var(--mute);padding:2px 4px 6px}
+.view canvas{display:block;width:100%;height:auto;border-radius:6px;background:repeating-conic-gradient(color-mix(in srgb,var(--ink) 8%,transparent) 0 25%,transparent 0 50%) 0 0/16px 16px}
+.log{grid-column:1/-1;margin:0;background:var(--code);color:#cfe9dc;border-radius:10px;padding:10px 14px;min-height:46px;font:13px/1.6 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .e{color:#ff8fa6}
+.ctrl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{position:relative;display:inline-flex}
+.chip input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{color:var(--ink);display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-size:14px;cursor:pointer;white-space:nowrap}
+.chip input:checked+span{background:#04130b;color:#eafaf2;border-color:#04130b}
+.part .chip input:checked+span,:root[data-theme=dark] .chip input:checked+span{background:var(--g);color:#04130b;border-color:var(--g)}
+.chip input:disabled+span{opacity:.4;cursor:not-allowed}
+.range{display:flex;align-items:center;gap:10px;font-size:14px;flex:1 1 220px}
+.range input{flex:1;accent-color:var(--g);height:44px}
+.media{background:var(--mist)}
+.media .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px 40px;align-items:start}
+.media .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.media .btns .btn{color:var(--ink)}
+.previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.previews figure{margin:0;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
+.previews canvas,.previews video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#0d1117;border-radius:6px}
+#mmsg{margin:12px 0 0;font-size:15px;color:var(--mute)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.note{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:20px;font-size:15px;background:var(--bg)}
+footer{color:var(--mute);font-size:14px}
+footer p{margin:0 0 8px;max-width:90ch}
+@media(max-width:900px){.hero .top,.intro,.lab,.part .wrap,.media .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.plates{grid-template-columns:minmax(0,1fr)}.ed{--h:300px;font-size:13px}.bar small{display:none}.view{grid-template-columns:minmax(0,1fr)}}
+.series{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:8px max(5vw,16px);background:#04130b;color:#cfe9dc;font:14px/1.4 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}.series>span{color:#7fe8b6;font-weight:600;margin-right:6px}.series a{color:#e6f2eb;text-decoration:none;padding:6px 10px;border-radius:999px}.series a:hover{background:rgba(255,255,255,.12)}.series a[aria-current=page]{background:#00a862;color:#04130b;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="series" aria-label="OpenCV.js 系列"><span>OpenCV.js 系列</span><a href="../index.html">分步教學</a><a href="../motion-tracking/index.html">移動偵測與追蹤</a><a href="../gesture-pose/index.html" aria-current="page">手勢與肢體辨識</a><a href="../kinect-gesture/index.html">體感：全身</a><a href="../kinect-gesture-half/index.html">體感：半身</a></nav>
+<header class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>手勢與肢體動作辨識</h1>
+        <p>八個可執行的步驟：先用 OpenCV.js 的傳統影像處理數手指，再用 MediaPipe 取得手部 21 點與人體 33 點骨架，最後自己寫規則判斷手勢、計算關節角度、數深蹲次數。程式碼都能修改，按 <b>Ctrl/⌘ + Enter</b> 執行。</p>
+      </div>
+      <div class="pills">
+        <span class="pill" id="pcv"><i></i><span>opencv.js 載入中…</span></span>
+        <span class="pill" id="pmp"><i></i><span>MediaPipe 載入中…</span></span>
+      </div>
+    </div>
+    <div class="plates">
+      <figure class="plate"><canvas id="heroHand" width="480" height="360"></canvas><figcaption><span>手部 21 點 → 規則判斷</span><b id="heroHandTxt">張開手掌</b></figcaption></figure>
+      <figure class="plate"><canvas id="heroPose" width="480" height="360"></canvas><figcaption><span>人體 33 點 → 膝蓋角度 → 計數</span><b id="heroPoseTxt">深蹲 0 下</b></figcaption></figure>
+    </div>
+  </div>
+</header>
+<nav class="scroll" id="nav" aria-label="章節"></nav>
+<main id="main"></main>
+<footer class="band"><div class="wrap">
+  <p>上方兩個動畫用的是程式產生的範例關鍵點，以第 5、7、8 步同樣的規則計算。第 4、6 步需要真實照片：請在「影像來源」上傳，所有影像都只在瀏覽器內處理。</p>
+  <p>版本：opencv.js 4.10.0（jsDelivr）、MediaPipe Tasks Vision 0.10.14（模型與 WebAssembly 隨頁面提供）。在 claude.ai 檢視器中瀏覽器不允許開啟攝影機；把這個資料夾放到本機，執行 <code>python3 -m http.server</code> 後開啟 <code>http://localhost:8000</code> 即可使用攝影機。修改過的程式碼會記在這台瀏覽器，按「重設」還原。</p>
+</div></footer>
+<script>
+{
+/* ---------- sample keypoints (same generators the hero uses) ---------- */
+const pt=(x,y)=>({x,y,z:0,visibility:.99});
+function handPose(pat){
+  const W={x:.5,y:.88},M=[[.40,.56],[.49,.53],[.58,.55],[.66,.6]],L=[];
+  L[0]=pt(W.x,W.y);
+  const th=pat[0]==='1'?[[.41,.8],[.33,.71],[.27,.63],[.22,.56]]:[[.41,.8],[.36,.7],[.42,.64],[.48,.62]];
+  th.forEach((p,i)=>L[1+i]=pt(p[0],p[1]));
+  M.forEach(([mx,my],f)=>{const dx=mx-W.x,dy=my-W.y,n=Math.hypot(dx,dy),d=[dx/n,dy/n],p=[-d[1],d[0]],b=5+f*4,up=pat[f+1]==='1';
+    const at=(s,q=0)=>pt(mx+d[0]*s+p[0]*q,my+d[1]*s+p[1]*q);
+    L[b]=pt(mx,my);
+    if(up){L[b+1]=at(.11);L[b+2]=at(.175);L[b+3]=at(.23)}else{L[b+1]=at(.06);L[b+2]=at(.045,-.012);L[b+3]=at(.015,-.012)}});
+  return L;
+}
+function poseAt(t,armsUp){
+  const W=480,H=360,r=Math.PI/180,A=[230,330],a=35*t*r,K=[A[0]+70*Math.sin(a),A[1]-70*Math.cos(a)];
+  const th=(178-98*t)*r,u=[-Math.sin(a),Math.cos(a)];
+  const rot=(v,g)=>[v[0]*Math.cos(g)-v[1]*Math.sin(g),v[0]*Math.sin(g)+v[1]*Math.cos(g)];
+  const c1=rot(u,th),c2=rot(u,-th),v=c1[0]<c2[0]?c1:c2,Hp=[K[0]+70*v[0],K[1]+70*v[1]];
+  const b=45*t*r,S=[Hp[0]+85*Math.sin(b),Hp[1]-85*Math.cos(b)],N=[S[0]+28*Math.sin(b)+10,S[1]-28*Math.cos(b)];
+  const f=(armsUp?170:90*t)*r,E=[S[0]+42*Math.sin(f),S[1]+42*Math.cos(f)],Wr=[E[0]+38*Math.sin(f),E[1]+38*Math.cos(f)];
+  const P=(p,dx=0,dy=0)=>pt((p[0]+dx)/W,(p[1]+dy)/H),L=[];
+  L[0]=P(N);for(let i=1;i<=10;i++)L[i]=P(N,i<=6?(i%3)*3-6:-4+(i-9)*6,i<=6?-6:10);
+  [[11,S],[13,E],[15,Wr],[23,Hp],[25,K],[27,A]].forEach(([i,p])=>{L[i]=P(p,5,0);L[i+1]=P(p,-5,0)});
+  [17,19,21].forEach((i,k)=>{L[i]=P(Wr,8+k*2,4);L[i+1]=P(Wr,4+k*2,4)});
+  L[29]=P(A,-6,8);L[30]=P(A,-10,8);L[31]=P(A,26,8);L[32]=P(A,22,8);
+  return L;
+}
+const squatDepth=sec=>(1-Math.cos(sec*2*Math.PI/2.6))/2;
+const GEST=[['11111','張開手掌'],['00000','拳頭'],['01100','勝利 V'],['10000','比讚'],['01000','食指指向'],['01001','搖滾'],['11001','我愛你']];
+
+/* ---------- steps ---------- */
+const PARTS={A:['傳統方法：用 OpenCV.js 數手指','A 部分','不需要任何模型：先用膚色把手從背景切出來，再用凸包和凸缺陷找出手指之間的「指縫」。速度快、原理透明，但很怕複雜背景和光線變化。下方範例手可以切換 0 到 5 根手指。'],
+B:['深度學習：MediaPipe 手勢辨識','B 部分','MediaPipe 的 GestureRecognizer 一次給出 21 個手部關鍵點、左右手與 7 種內建手勢。有了關鍵點，就能自己寫規則定義新的手勢。'],
+C:['肢體動作：骨架、角度與計數','C 部分','PoseLandmarker 給出全身 33 個關鍵點。把三個點連成一個角，就能量化動作：膝蓋角度判斷深蹲，手腕高於肩膀判斷舉手，再用狀態機計算次數。']};
+const HAND_LINKS='[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]';
+const POSE_LINKS='[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]]';
+const STEPS=[
+{id:'skin',part:'A',needs:'cv',src:'hand',t:'膚色分割',p:'RGB 會隨亮度劇烈改變，YCrCb 把亮度 Y 與色度 Cr、Cb 分開，膚色在 Cr–Cb 平面上相當集中，不太受膚色深淺影響。用 <code>inRange</code> 做出遮罩，再用形態學去雜點、補小洞。',
+api:[['cv.COLOR_RGB2YCrCb','轉到 YCrCb'],['cv.inRange','膚色範圍 → 遮罩'],['cv.morphologyEx','開、閉運算清理']],
+hint:'把 Cr 下限 <b>133</b> 改成 <b>145</b> 看看遮罩怎麼變；上傳自己的照片後，背景若有木頭或米色牆面也會被誤判。',
+code:`let src = cv.imread(input);
+let rgb = new cv.Mat(), ycc = new cv.Mat(), mask = new cv.Mat();
+cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+cv.cvtColor(rgb, ycc, cv.COLOR_RGB2YCrCb);
+
+// 膚色大致落在 Cr 133–173、Cb 77–127，亮度 Y 不限
+let low  = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [0, 133, 77, 0]);
+let high = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [255, 173, 127, 0]);
+cv.inRange(ycc, low, high, mask);
+
+// 開運算去掉零星雜點，閉運算補上小洞
+let k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
+cv.morphologyEx(mask, mask, cv.MORPH_OPEN, k);
+cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, k);
+
+let ratio = cv.countNonZero(mask) / (mask.rows * mask.cols);
+log('膚色像素占比：' + (ratio * 100).toFixed(1) + '%');
+
+cv.imshow(output, mask);
+[src, rgb, ycc, low, high, mask, k].forEach(m => m.delete());`},
+{id:'hull',needs:'cv',part:'A',src:'hand',t:'最大輪廓與凸包',p:'遮罩裡面積最大的輪廓就當作手。凸包是把輪廓包起來的最小凸多邊形，像套上一條橡皮筋。張開的手指之間會留下凹陷，輪廓面積 ÷ 凸包面積（實心度）因此變小：拳頭約 0.95，張開手掌約 0.7。',
+api:[['cv.findContours','找輪廓'],['cv.convexHull(cnt, hull, false, true)','凸包（回傳點）'],['cv.drawContours','畫輪廓']],
+hint:'切換上方的 0 到 5 根手指，比較 <b>實心度</b> 的變化；把輪廓顏色改成 <b>new cv.Scalar(255, 0, 0, 255)</b>。',
+code:`let src = cv.imread(input);
+let rgb = new cv.Mat(), ycc = new cv.Mat(), mask = new cv.Mat();
+cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+cv.cvtColor(rgb, ycc, cv.COLOR_RGB2YCrCb);
+let low  = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [0, 133, 77, 0]);
+let high = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [255, 173, 127, 0]);
+cv.inRange(ycc, low, high, mask);
+
+// 找所有外輪廓，挑面積最大的
+let contours = new cv.MatVector(), hier = new cv.Mat();
+cv.findContours(mask, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+let best = -1, bestArea = 0;
+for (let i = 0; i < contours.size(); i++) {
+  let c = contours.get(i), a = cv.contourArea(c);
+  if (a > bestArea) { bestArea = a; best = i; }
+  c.delete();
+}
+
+if (best < 0) {
+  log('找不到膚色區域');
+} else {
+  let hand = contours.get(best), hull = new cv.Mat();
+  cv.convexHull(hand, hull, false, true);   // 最後一個參數 true：回傳點座標
+  let hulls = new cv.MatVector();
+  hulls.push_back(hull);
+  cv.drawContours(src, contours, best, new cv.Scalar(0, 200, 120, 255), 3);
+  cv.drawContours(src, hulls, 0, new cv.Scalar(255, 200, 0, 255), 2);
+  log('手的面積：' + Math.round(bestArea) + ' px，凸包頂點：' + hull.rows);
+  log('實心度 = ' + (bestArea / cv.contourArea(hull)).toFixed(3));
+  hand.delete(); hull.delete(); hulls.delete();
+}
+
+cv.imshow(output, src);
+[src, rgb, ycc, low, high, mask, hier].forEach(m => m.delete());
+contours.delete();`},
+{id:'count',needs:'cv',part:'A',src:'hand',t:'凸缺陷：數出手指',p:'<code>convexityDefects</code> 找出凸包與輪廓之間的每個凹陷，回傳起點、終點、最深點和深度（乘以 256 的定點數）。夠深、而且夾角小於 90° 的凹陷才是指縫；n 個指縫代表 n + 1 根手指。沒有指縫時，用實心度區分拳頭和一根手指。',
+api:[['cv.convexHull(cnt, hull, false, false)','凸包（回傳索引）'],['cv.convexityDefects(cnt, hull, defects)','凸缺陷'],['defects.data32S','[起點, 終點, 最深點, 深度]']],
+hint:'把 <b>angle &lt; 90</b> 放寬到 <b>120</b>，看看會不會把手腕兩側也算成指縫。',
+code:`let src = cv.imread(input);
+let rgb = new cv.Mat(), ycc = new cv.Mat(), mask = new cv.Mat();
+cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+cv.cvtColor(rgb, ycc, cv.COLOR_RGB2YCrCb);
+let low  = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [0, 133, 77, 0]);
+let high = new cv.Mat(ycc.rows, ycc.cols, ycc.type(), [255, 173, 127, 0]);
+cv.inRange(ycc, low, high, mask);
+
+let contours = new cv.MatVector(), hier = new cv.Mat();
+cv.findContours(mask, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+let best = -1, bestArea = 0;
+for (let i = 0; i < contours.size(); i++) {
+  let c = contours.get(i), a = cv.contourArea(c);
+  if (a > bestArea) { bestArea = a; best = i; }
+  c.delete();
+}
+let cnt = contours.get(best);
+
+let hullIdx = new cv.Mat(), hullPts = new cv.Mat(), defects = new cv.Mat();
+cv.convexHull(cnt, hullIdx, false, false);   // 索引，給 convexityDefects 用
+cv.convexHull(cnt, hullPts, false, true);    // 點，用來算實心度
+cv.convexityDefects(cnt, hullIdx, defects);
+let solidity = bestArea / cv.contourArea(hullPts);
+
+const P = i => [cnt.data32S[i * 2], cnt.data32S[i * 2 + 1]];
+const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+let gaps = 0;
+for (let i = 0; i < defects.rows; i++) {
+  let d = defects.data32S.subarray(i * 4, i * 4 + 4);
+  let s = P(d[0]), e = P(d[1]), f = P(d[2]), depth = d[3] / 256;
+  // 餘弦定理：指縫兩側手指在最深點形成的夾角
+  let a = len(s, e), b = len(s, f), c = len(e, f);
+  let angle = Math.acos((b * b + c * c - a * a) / (2 * b * c)) * 180 / Math.PI;
+  if (angle < 90 && depth > 20) {
+    gaps++;
+    cv.circle(src, new cv.Point(f[0], f[1]), 7, new cv.Scalar(255, 61, 127, 255), -1);
+    cv.line(src, new cv.Point(s[0], s[1]), new cv.Point(f[0], f[1]), new cv.Scalar(255, 210, 63, 255), 2);
+    cv.line(src, new cv.Point(e[0], e[1]), new cv.Point(f[0], f[1]), new cv.Scalar(255, 210, 63, 255), 2);
+  }
+}
+let fingers = gaps > 0 ? gaps + 1 : (solidity < 0.88 ? 1 : 0);
+log('指縫 ' + gaps + ' 個，實心度 ' + solidity.toFixed(3) + ' → ' + fingers + ' 根手指');
+cv.putText(src, fingers + ' finger(s)', new cv.Point(16, 40), cv.FONT_HERSHEY_SIMPLEX,
+           1.1, new cv.Scalar(255, 255, 255, 255), 2);
+
+cv.imshow(output, src);
+[src, rgb, ycc, low, high, mask, hier, cnt, hullIdx, hullPts, defects].forEach(m => m.delete());
+contours.delete();`},
+{id:'gesture',needs:'mp',part:'B',src:'photo',t:'GestureRecognizer：關鍵點與內建手勢',p:'先用 <code>FilesetResolver</code> 指定 WebAssembly 位置，再用模型檔建立辨識器。<code>recognize()</code> 接受 canvas、img 或 video，回傳每隻手的 21 個關鍵點（0–1 的比例座標）、左右手，以及 7 種內建手勢與信心分數。辨識器建立一次就好，這裡存在 <code>cache</code> 裡重複使用。',
+api:[['vision.GestureRecognizer.createFromOptions','建立辨識器'],['recognizer.recognize(image)','單張影像'],['recognizer.recognizeForVideo(video, ms)','影片逐格'],['vision.DrawingUtils','畫關鍵點與連線'],['data.model(name)','本頁提供：讀取模型位元組']],
+hint:'把 <b>numHands</b> 改成 <b>1</b>；把 <b>delegate</b> 改成 <b>\'GPU\'</b> 比較速度（部分瀏覽器不支援）。',
+code:`if (!media.photo) {
+  log('請先在上方「影像來源」上傳一張有手的照片，或開啟攝影機後按「拍一張」。');
+  return;
+}
+const NAMES = { None: '無', Closed_Fist: '拳頭', Open_Palm: '張開手掌', Pointing_Up: '食指朝上',
+  Thumb_Down: '倒讚', Thumb_Up: '比讚', Victory: '勝利 V', ILoveYou: '我愛你' };
+
+if (!cache.gesture) {
+  log('載入模型中（約 8 MB，只有第一次需要）…');
+  const fileset = await vision.FilesetResolver.forVisionTasks('./wasm');
+  cache.gesture = await vision.GestureRecognizer.createFromOptions(fileset, {
+    // 一般網站寫 modelAssetPath: './models/gesture_recognizer.task' 即可；
+    // 這個檢視器不能提供 .task 檔，所以改用 base64 解出的位元組
+    baseOptions: { modelAssetBuffer: await data.model('gesture_recognizer'), delegate: 'CPU' },
+    runningMode: 'IMAGE',
+    numHands: 2
+  });
+}
+
+const t0 = performance.now();
+const r = cache.gesture.recognize(input);
+log('推論 ' + (performance.now() - t0).toFixed(0) + ' ms，找到 ' + r.landmarks.length + ' 隻手');
+
+const ctx = output.getContext('2d');
+ctx.drawImage(input, 0, 0);
+const draw = new vision.DrawingUtils(ctx);
+r.landmarks.forEach((lm, i) => {
+  draw.drawConnectors(lm, vision.GestureRecognizer.HAND_CONNECTIONS, { color: '#00e08a', lineWidth: 4 });
+  draw.drawLandmarks(lm, { color: '#ff3d7f', lineWidth: 1, radius: 4 });
+  const g = r.gestures[i][0];
+  const side = (r.handedness || r.handednesses)[i][0].categoryName;   // Left / Right
+  log('第 ' + (i + 1) + ' 隻手（' + side + '）：' + (NAMES[g.categoryName] || g.categoryName) +
+      '，信心 ' + (g.score * 100).toFixed(0) + '%');
+});
+
+// 交給第 5 步：用自己的規則判斷
+data.detectedHand = r.landmarks[0] || null;`},
+{id:'rules',needs:'none',part:'B',view:'o',size:[420,420],ctrl:'hand',t:'用 21 個關鍵點自訂手勢',p:'內建手勢只有 7 種，自訂手勢最簡單的方法是判斷每根手指伸直還是彎曲。四指：指尖（8、12、16、20）離手腕 0 比第二指節遠，就是伸直；拇指則比較指尖 4 與 IP 關節 3 到小指根部 17 的距離。五根手指得到一串 0/1，再查表命名。',
+api:[['0','手腕'],['1–4','拇指 CMC、MCP、IP、指尖'],['5–8、9–12、13–16、17–20','食指、中指、無名指、小指（根部 → 指尖）']],
+hint:'在 <b>NAMES</b> 加一條 <b>\'00001\': \'小指\'</b>；或用 <b>dist(L[4], L[8]) &lt; 0.05</b> 判斷 OK 手勢。',
+code:`// data.hand：21 個關鍵點 {x, y, z}，x、y 是 0–1 的比例座標
+const L = data.hand;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// 拇指：指尖離小指根部比 IP 關節遠 → 張開
+// 其他四指：指尖離手腕比第二指節遠 → 伸直
+const up = [dist(L[4], L[17]) > dist(L[3], L[17])];
+for (const tip of [8, 12, 16, 20]) up.push(dist(L[tip], L[0]) > dist(L[tip - 2], L[0]));
+const code = up.map(Number).join('');   // 順序：拇指、食指、中指、無名指、小指
+
+const NAMES = { '00000': '拳頭', '01000': '食指指向', '01100': '勝利 V', '11111': '張開手掌',
+  '10000': '比讚', '01001': '搖滾', '11001': '我愛你', '01110': '三', '01111': '四' };
+const name = NAMES[code] || (up.filter(Boolean).length + ' 根手指');
+log('手指狀態 ' + code + ' → ' + name);
+
+// 畫骨架：伸直的指尖黃色、彎曲的指尖粉紅色
+const LINKS = ${HAND_LINKS};
+const ctx = output.getContext('2d'), W = output.width, H = output.height;
+ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, W, H);
+ctx.strokeStyle = '#00e08a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+for (const [a, b] of LINKS) {
+  ctx.beginPath(); ctx.moveTo(L[a].x * W, L[a].y * H); ctx.lineTo(L[b].x * W, L[b].y * H); ctx.stroke();
+}
+const TIPS = [4, 8, 12, 16, 20];
+L.forEach((p, i) => {
+  const f = TIPS.indexOf(i);
+  ctx.fillStyle = f < 0 ? '#e6edf3' : (up[f] ? '#ffd23f' : '#ff3d7f');
+  ctx.beginPath(); ctx.arc(p.x * W, p.y * H, f < 0 ? 5 : 8, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8ea69a'; ctx.font = '13px monospace';
+  ctx.fillText(i, p.x * W + 9, p.y * H - 7);
+});
+ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px sans-serif';
+ctx.fillText(name, 18, 42);`},
+{id:'pose',needs:'mp',part:'C',src:'photo',t:'PoseLandmarker：全身 33 點骨架',p:'用法和手勢辨識幾乎一樣。lite 模型約 6 MB，速度最快；full 與 heavy 較準但較慢。每個關鍵點除了 x、y、z，還有 <code>visibility</code>（被遮住的機率反向）；另外 <code>worldLandmarks</code> 是以臀部為原點、單位公尺的 3D 座標，適合算真實角度。',
+api:[['vision.PoseLandmarker.createFromOptions','建立偵測器'],['landmarker.detect(image)','單張影像'],['landmarker.detectForVideo(video, ms)','影片逐格'],['result.worldLandmarks','公尺為單位的 3D 座標']],
+hint:'把 <b>numPoses</b> 改成 <b>3</b> 偵測多人；把 <b>minPoseDetectionConfidence</b> 提高到 <b>0.8</b> 減少誤判。',
+code:`if (!media.photo) {
+  log('請先在上方「影像來源」上傳一張有人的全身照，或開啟攝影機後按「拍一張」。');
+  return;
+}
+if (!cache.pose) {
+  log('載入模型中（約 6 MB，只有第一次需要）…');
+  const fileset = await vision.FilesetResolver.forVisionTasks('./wasm');
+  cache.pose = await vision.PoseLandmarker.createFromOptions(fileset, {
+    // 一般網站：modelAssetPath: './models/pose_landmarker_lite.task'
+    baseOptions: { modelAssetBuffer: await data.model('pose_landmarker_lite'), delegate: 'CPU' },
+    runningMode: 'IMAGE',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5
+  });
+}
+
+const t0 = performance.now();
+const r = cache.pose.detect(input);
+log('推論 ' + (performance.now() - t0).toFixed(0) + ' ms，找到 ' + r.landmarks.length + ' 個人');
+
+const ctx = output.getContext('2d');
+ctx.drawImage(input, 0, 0);
+const draw = new vision.DrawingUtils(ctx);
+for (const lm of r.landmarks) {
+  draw.drawConnectors(lm, vision.PoseLandmarker.POSE_CONNECTIONS, { color: '#00e08a', lineWidth: 4 });
+  draw.drawLandmarks(lm, { color: '#ff3d7f', lineWidth: 1, radius: 3 });
+}
+if (r.landmarks[0]) {
+  const nose = r.landmarks[0][0], hip = r.worldLandmarks[0][23];
+  log('鼻子 visibility：' + nose.visibility.toFixed(2));
+  log('左髖 3D 座標（公尺）：' + [hip.x, hip.y, hip.z].map(v => v.toFixed(2)).join(', '));
+}
+data.detectedPose = r.landmarks[0] || null;   // 交給第 7 步`},
+{id:'angles',needs:'none',part:'C',view:'o',size:[480,360],ctrl:'pose',t:'計算關節角度並判斷姿勢',p:'三個關鍵點 a、b、c 的夾角 ∠abc 由兩個向量的內積求得。重要細節：關鍵點的 x、y 分別對寬、高正規化，必須先乘回像素寬高再算角度，否則畫面不是正方形時角度會失真。y 軸往下增加，所以「手腕的 y 比肩膀小」代表手舉高。',
+api:[['11、12','左、右肩'],['13–16','手肘、手腕'],['23、24','左、右髖'],['25–28','膝蓋、腳踝']],
+hint:'加一條規則：<b>elbow &gt; 160 &amp;&amp; L[15].y &lt; L[11].y</b> 代表手臂完全伸直高舉；或把深蹲門檻 <b>100</b> 改成 <b>90</b>。',
+code:`const L = data.pose, W = output.width, H = output.height;
+// 先換成像素座標再算角度，否則寬高比會讓角度失真
+const P = i => ({ x: L[i].x * W, y: L[i].y * H });
+function angle(a, b, c) {   // ∠abc，單位：度
+  const v1 = { x: a.x - b.x, y: a.y - b.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
+  const cos = (v1.x * v2.x + v1.y * v2.y) / (Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y));
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+}
+
+const knee  = angle(P(23), P(25), P(27));   // 左髖 - 左膝 - 左踝
+const hip   = angle(P(11), P(23), P(25));   // 左肩 - 左髖 - 左膝
+const elbow = angle(P(11), P(13), P(15));   // 左肩 - 左肘 - 左腕
+const armsUp = L[15].y < L[11].y && L[16].y < L[12].y;
+
+let pose = '站立';
+if (armsUp) pose = '舉起雙手';
+else if (knee < 100) pose = '深蹲到底';
+else if (knee < 150) pose = '下蹲中';
+log('膝 ' + knee.toFixed(0) + '°，髖 ' + hip.toFixed(0) + '°，肘 ' + elbow.toFixed(0) + '° → ' + pose);
+
+// 畫骨架，並在膝蓋標出角度
+const LINKS = ${POSE_LINKS};
+const ctx = output.getContext('2d');
+ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, W, H);
+ctx.strokeStyle = '#00e08a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+for (const [a, b] of LINKS) {
+  ctx.beginPath(); ctx.moveTo(P(a).x, P(a).y); ctx.lineTo(P(b).x, P(b).y); ctx.stroke();
+}
+ctx.beginPath(); ctx.arc(P(0).x, P(0).y, 16, 0, 7); ctx.stroke();
+for (const i of [11, 13, 15, 23, 25, 27]) {
+  ctx.fillStyle = '#ff3d7f'; ctx.beginPath(); ctx.arc(P(i).x, P(i).y, 6, 0, 7); ctx.fill();
+}
+ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 18px sans-serif';
+ctx.fillText(knee.toFixed(0) + '°', P(25).x + 14, P(25).y + 6);
+ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px sans-serif';
+ctx.fillText(pose, 18, 42);`},
+{id:'counter',needs:'none',part:'C',view:'o',size:[480,360],loop:true,t:'即時偵測與深蹲計數',p:'連續動作需要「狀態機」：膝蓋角度低於 100° 進入「蹲下」狀態，回到 160° 以上才算完成一下。兩個門檻之間留一段緩衝，抖動就不會重複計數。沒有提供影片時用範例動畫；在「影像來源」上傳影片或開啟攝影機後，改用 <code>detectForVideo</code> 逐格偵測。',
+api:[['animate(cb)','本頁提供：每格呼叫 cb，重新執行或按停止就結束'],['runningMode: \'VIDEO\'','影片模式，時間戳需遞增'],['detectForVideo(video, now)','偵測目前影格']],
+hint:'把門檻改成 <b>knee &lt; 120</b> 讓「半蹲」也算；或改算手肘角度做伏地挺身計數。',
+code:`const ctx = output.getContext('2d');
+let count = 0, state = 'up', lastTime = -1;
+
+if (media.video) {
+  if (!vision) { log('MediaPipe 尚未載入'); return; }
+  if (!cache.poseVideo) {
+    log('載入影片模式的模型中…');
+    const fileset = await vision.FilesetResolver.forVisionTasks('./wasm');
+    cache.poseVideo = await vision.PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetBuffer: await data.model('pose_landmarker_lite'), delegate: 'CPU' },
+      runningMode: 'VIDEO',
+      numPoses: 1
+    });
+  }
+  log('使用影片／攝影機');
+} else {
+  log('沒有影片，使用範例動畫');
+}
+
+function angle(a, b, c) {
+  const v1 = { x: a.x - b.x, y: a.y - b.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
+  const cos = (v1.x * v2.x + v1.y * v2.y) / (Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y));
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+}
+const LINKS = ${POSE_LINKS};
+
+animate(now => {
+  let L;
+  if (media.video) {
+    const v = media.video;
+    if (v.readyState < 2 || v.currentTime === lastTime) return;   // 同一格不重複偵測
+    lastTime = v.currentTime;
+    output.width = 480; output.height = Math.round(480 * v.videoHeight / v.videoWidth);
+    ctx.drawImage(v, 0, 0, output.width, output.height);
+    L = cache.poseVideo.detectForVideo(v, now).landmarks[0];
+  } else {
+    L = data.poseAt(now / 1000);
+    ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, output.width, output.height);
+  }
+  if (!L) return;
+
+  const W = output.width, H = output.height;
+  const P = i => ({ x: L[i].x * W, y: L[i].y * H });
+  const knee = angle(P(23), P(25), P(27));
+
+  // 狀態機：up → down → up 算一下
+  if (state === 'up' && knee < 100) state = 'down';
+  if (state === 'down' && knee > 160) {
+    state = 'up'; count++;
+    log('完成第 ' + count + ' 下');
+  }
+
+  ctx.strokeStyle = state === 'down' ? '#ffd23f' : '#00e08a';
+  ctx.lineWidth = 6; ctx.lineCap = 'round';
+  for (const [a, b] of LINKS) {
+    ctx.beginPath(); ctx.moveTo(P(a).x, P(a).y); ctx.lineTo(P(b).x, P(b).y); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px sans-serif';
+  ctx.fillText('深蹲 ' + count + ' 下', 18, 44);
+  ctx.font = '16px sans-serif';
+  ctx.fillText('膝蓋 ' + knee.toFixed(0) + '°，狀態 ' + state, 18, 72);
+});`}
+];
+
+/* ---------- render ---------- */
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+let navH='',mainH='',lastPart='',alt=false;
+STEPS.forEach((s,i)=>{
+  if(s.part!==lastPart){lastPart=s.part;const P=PARTS[s.part];
+    navH+=`<a href="#part-${s.part}">${P[1]}</a>`;
+    mainH+=`<section class="band part" id="part-${s.part}"><div class="wrap"><div><p class="k">${P[1]}</p><h2>${P[0]}</h2></div><p>${P[2]}</p></div></section>`;
+    if(s.part==='B')mainH+=MEDIA_HTML();
+    if(s.part==='B')navH+='<a href="#media">影像來源</a>';
+    alt=false}
+  navH+=`<a href="#${s.id}">${i+1}. ${s.t.split('：')[0]}</a>`;
+  const lines=s.code.split('\n').length;
+  const view=s.view==='o'
+    ?`${CTRL(s.ctrl)}<figure class="wide"><figcaption>輸出 output</figcaption><canvas class="out" width="${s.size[0]}" height="${s.size[1]}"></canvas></figure>`
+    :`<figure><figcaption>輸入 input${s.src==='hand'?'（範例手或你的照片）':'（影像來源的照片）'}</figcaption><canvas class="in"></canvas></figure><figure><figcaption>輸出 output</figcaption><canvas class="out"></canvas></figure>`;
+  mainH+=`<section class="band step${alt?' alt':''}" id="${s.id}"><div class="wrap">
+<div class="intro"><div><p class="k">第 ${i+1} 步</p><h3>${s.t}</h3><p>${s.p}</p></div>
+<ul class="api">${s.api.map(a=>`<li><code>${a[0]}</code> ${a[1]}</li>`).join('')}</ul></div>
+<div class="lab"><div class="edbox">
+<div class="bar"><button class="btn solid run" type="button" disabled>▶ 執行</button>${s.loop?'<button class="btn stop" type="button">■ 停止</button>':''}<button class="btn reset" type="button">重設</button><button class="btn copy" type="button">複製</button><small>Ctrl/⌘ + Enter 執行</small></div>
+<div class="ed" style="--h:${Math.min(600,Math.max(300,lines*22.4+30))}px"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" id="code-${s.id}" aria-label="第 ${i+1} 步程式碼"></textarea></div>
+<p class="hint">試試看：${s.hint}</p></div>
+<div class="view">${view}<pre class="log">${s.needs==='cv'?'等待 opencv.js 載入…':s.needs==='mp'?'等待 MediaPipe 載入…':''}</pre></div></div>
+${i===0?'<div class="note">本頁每段程式都在 async 函式中執行，可直接使用：<code>cv</code>（opencv.js）、<code>vision</code>（MediaPipe Tasks Vision 模組）、<code>input</code> / <code>output</code>（canvas）、<code>log()</code>、<code>data</code>（範例與各步驟共享的關鍵點）、<code>cache</code>（重複使用已建立的模型）、<code>media</code>（<code>photo</code> 與 <code>video</code>），以及 <code>animate(cb)</code>。</div>':''}
+</div></section>`;
+  alt=!alt;
+});
+function MEDIA_HTML(){return `<section class="band media" id="media"><div class="wrap"><div><h3>影像來源</h3>
+<p>第 4、6 步需要真實照片，第 8 步可用影片或攝影機。照片中手或人要清楚、完整。</p>
+<div class="btns"><label class="btn" for="fPhoto">上傳照片</label><input type="file" id="fPhoto" accept="image/*">
+<label class="btn" for="fVideo">上傳影片</label><input type="file" id="fVideo" accept="video/*">
+<button class="btn" id="bCam" type="button">開啟攝影機</button><button class="btn" id="bSnap" type="button" disabled>拍一張</button><button class="btn" id="bClear" type="button">清除</button></div>
+<p id="mmsg">尚未提供影像。</p></div>
+<div class="previews"><figure><figcaption>照片 media.photo</figcaption><canvas id="photo" width="480" height="360"></canvas></figure><figure><figcaption>影片 media.video</figcaption><video id="vid" muted playsinline loop></video></figure></div></div></section>`}
+function CTRL(k){
+  if(k==='hand')return `<div class="ctrl" role="radiogroup" aria-label="範例手勢">${GEST.map((g,i)=>`<label class="chip"><input type="radio" name="hsel" value="${g[0]}"${i===2?' checked':''}><span>${g[1]}</span></label>`).join('')}<label class="chip"><input type="radio" name="hsel" value="det" id="hdet" disabled><span>第 4 步的偵測結果</span></label></div>`;
+  return `<div class="ctrl"><label class="range">蹲下深度<input type="range" id="depth" min="0" max="100" value="85"></label><label class="chip"><input type="checkbox" id="arms"><span>舉起雙手</span></label><label class="chip"><input type="checkbox" id="pdet" disabled><span>用第 6 步的偵測結果</span></label></div>`;
+}
+const HANDCTRL=`<div class="ctrl" role="radiogroup" aria-label="範例手">${[0,1,2,3,4,5].map(n=>`<label class="chip"><input type="radio" name="fsel" value="${n}"${n===3?' checked':''}><span>${n} 根手指</span></label>`).join('')}<label class="chip"><input type="radio" name="fsel" value="photo" id="fphoto" disabled><span>我的照片</span></label></div>`;
+$('#nav').innerHTML=navH;
+$('#main').innerHTML=mainH;
+$('#part-A .wrap').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1">'+HANDCTRL+'</div>');
+
+/* ---------- highlighter ---------- */
+const RX=/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")|\b(let|const|var|for|if|else|new|return|function|of|in|while|await|async|true|false|null|undefined)\b|\b(cv|vision)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\s*\()/g;
+function hl(code){let out='',last=0,m;RX.lastIndex=0;
+  while((m=RX.exec(code))){out+=esc(code.slice(last,m.index));
+    const c=m[1]?'c':m[2]?'s':m[3]?'k':m[4]?'v':m[5]?'n':'f';
+    out+=`<span class="t-${c}">${esc(m[0])}</span>`;last=RX.lastIndex}
+  return out+esc(code.slice(last))+'\n'}
+
+/* ---------- shared state ---------- */
+let cv=null,vision=null;
+const cache={},media={photo:null,video:null};
+const data={hand:handPose('01100'),pose:poseAt(.85,false),poseAt:sec=>poseAt(squatDepth(sec),false),detectedHand:null,detectedPose:null,
+  model:async name=>{const r=await fetch('./models/'+name+'.b64.txt');if(!r.ok)throw new Error('模型下載失敗 '+r.status);
+    const b=atob((await r.text()).replace(/\s+/g,'')),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}};
+const handSrc=document.createElement('canvas'),photoC=$('#photo'),vid=$('#vid');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const AsyncFn=Object.getPrototypeOf(async function(){}).constructor;
+
+const labs=STEPS.map((s,i)=>{
+  const sec=document.getElementById(s.id),ta=sec.querySelector('textarea'),pre=sec.querySelector('.ed pre'),
+    logEl=sec.querySelector('.log'),inC=sec.querySelector('canvas.in'),outC=sec.querySelector('canvas.out'),
+    run=sec.querySelector('.run'),key='gpdoc:'+s.id,L={s,inC,outC,run,logEl,token:0};
+  ta.value=store.get(key)??s.code;
+  const paint=()=>{pre.innerHTML=hl(ta.value);pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft};paint();
+  ta.addEventListener('input',()=>{paint();store.set(key,ta.value===s.code?null:ta.value)});
+  ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft});
+  ta.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!run.disabled)L.exec();return}
+    if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'))}});
+  const write=(t,cls)=>{const d=document.createElement('div');if(cls)d.className=cls;d.textContent=t;logEl.appendChild(d);while(logEl.childNodes.length>14)logEl.removeChild(logEl.firstChild)};
+  const errMsg=err=>{let m=err;if(typeof err==='number'&&cv&&cv.exceptionFromPtr){try{m=cv.exceptionFromPtr(err).msg}catch(_){}}return m&&m.message?m.message:String(m)};
+  L.exec=async()=>{
+    const tok=++L.token;logEl.textContent='';
+    if(inC){const src=s.src==='hand'?handSrc:photoC;inC.width=src.width;inC.height=src.height;inC.getContext('2d').drawImage(src,0,0);outC.width=inC.width;outC.height=inC.height}
+    else{outC.width=s.size[0];outC.height=s.size[1]}
+    outC.getContext('2d').clearRect(0,0,outC.width,outC.height);
+    const animate=cb=>{const loop=ts=>{if(tok!==L.token)return;try{cb(ts)}catch(err){write('✗ 錯誤：'+errMsg(err),'e');return}requestAnimationFrame(loop)};requestAnimationFrame(loop)};
+    const t0=performance.now();
+    try{
+      await new AsyncFn('cv','vision','input','output','log','data','cache','media','animate',ta.value)(cv,vision,inC,outC,(...a)=>{if(tok===L.token)write(a.join(' '))},data,cache,media,animate);
+      if(tok===L.token&&!s.loop)write('✓ 完成，耗時 '+(performance.now()-t0).toFixed(0)+' ms');
+    }catch(err){if(tok===L.token)write('✗ 錯誤：'+errMsg(err),'e')}
+    if(s.id==='gesture')syncDet();if(s.id==='pose')syncDet();
+  };
+  run.addEventListener('click',()=>L.exec());
+  const stop=sec.querySelector('.stop');if(stop)stop.addEventListener('click',()=>{L.token++;write('已停止')});
+  sec.querySelector('.reset').addEventListener('click',()=>{ta.value=s.code;store.set(key,null);paint();L.exec()});
+  sec.querySelector('.copy').addEventListener('click',async e=>{const b=e.currentTarget;
+    try{await navigator.clipboard.writeText(ta.value);b.textContent='已複製'}catch(_){ta.select();b.textContent='已選取，請按 ⌘/Ctrl+C'}
+    setTimeout(()=>b.textContent='複製',1600)});
+  if(s.needs==='none')run.disabled=false;
+  return L;
+});
+const lab=id=>labs.find(L=>L.s.id===id);
+const runWhere=f=>labs.filter(L=>f(L.s)&&!L.run.disabled).forEach(L=>L.exec());
+
+/* ---------- sample hand image for part A ---------- */
+const FING=[[205,200,-100,110],[238,190,-90,125],[270,197,-80,112],[298,215,-66,88],[182,258,-148,88]];
+function drawHand(n){
+  const W=480,H=360,c=handSrc;c.width=W;c.height=H;const g=c.getContext('2d');
+  const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#33476a');bg.addColorStop(1,'#232f47');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.fillStyle='rgba(255,255,255,.035)';for(let x=0;x<W;x+=12)g.fillRect(x,0,5,H);
+  const shape=(dx,dy)=>{g.fillRect(198+dx,290+dy,90,80);g.beginPath();g.ellipse(240+dx,250+dy,70,78,0,0,7);g.fill();
+    g.lineWidth=30;g.lineCap='round';FING.slice(0,n).forEach(([x,y,a,l])=>{const r=a*Math.PI/180;g.beginPath();g.moveTo(x+dx,y+dy);g.lineTo(x+dx+l*Math.cos(r),y+dy+l*Math.sin(r));g.stroke()})};
+  g.fillStyle=g.strokeStyle='rgba(10,16,30,.45)';shape(9,10);
+  const sk=g.createLinearGradient(150,80,330,360);sk.addColorStop(0,'#f0bea0');sk.addColorStop(1,'#c98f72');
+  g.fillStyle=g.strokeStyle=sk;shape(0,0);
+}
+function setHandSource(v){
+  if(v==='photo'){handSrc.width=photoC.width;handSrc.height=photoC.height;handSrc.getContext('2d').drawImage(photoC,0,0)}else drawHand(+v);
+  runWhere(s=>s.part==='A');
+}
+document.querySelectorAll('input[name=fsel]').forEach(r=>r.addEventListener('change',()=>setHandSource(r.value)));
+
+/* ---------- step 5 / 7 controls ---------- */
+function syncDet(){$('#hdet').disabled=!data.detectedHand;$('#pdet').disabled=!data.detectedPose}
+document.querySelectorAll('input[name=hsel]').forEach(r=>r.addEventListener('change',()=>{
+  data.hand=r.value==='det'?data.detectedHand:handPose(r.value);lab('rules').exec()}));
+const poseCtl=()=>{data.pose=$('#pdet').checked&&data.detectedPose?data.detectedPose:poseAt($('#depth').value/100,$('#arms').checked);lab('angles').exec()};
+['#depth','#arms','#pdet'].forEach(id=>$(id).addEventListener('input',poseCtl));
+
+/* ---------- media ---------- */
+const mmsg=$('#mmsg');let camStream=null;
+function placeholder(){const g=photoC.getContext('2d');photoC.width=480;photoC.height=360;g.fillStyle='#0d1117';g.fillRect(0,0,480,360);
+  g.fillStyle='#8ea69a';g.font='18px Inter,"PingFang TC",sans-serif';g.textAlign='center';g.fillText('尚未提供照片',240,186);g.textAlign='start'}
+function setPhoto(img,w,h){const s=Math.min(1,640/w);photoC.width=Math.round(w*s);photoC.height=Math.round(h*s);
+  photoC.getContext('2d').drawImage(img,0,0,photoC.width,photoC.height);media.photo=photoC;$('#fphoto').disabled=false;
+  mmsg.textContent='照片已就緒（'+photoC.width+' × '+photoC.height+'），第 4、6 步已重新執行。';
+  runWhere(s=>s.src==='photo');if($('#fphoto').checked)setHandSource('photo')}
+$('#fPhoto').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();
+  img.onload=()=>{setPhoto(img,img.naturalWidth,img.naturalHeight);URL.revokeObjectURL(img.src)};img.onerror=()=>mmsg.textContent='無法讀取這個圖片檔。';img.src=URL.createObjectURL(f);e.target.value=''});
+function stopCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}$('#bSnap').disabled=true}
+function useVideo(){media.video=vid;vid.play().catch(()=>{});runWhere(s=>s.id==='counter')}
+$('#fVideo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;stopCam();vid.srcObject=null;vid.src=URL.createObjectURL(f);
+  vid.onloadeddata=()=>{mmsg.textContent='影片已就緒，第 8 步改用影片偵測。按「拍一張」可把目前畫面當照片。';$('#bSnap').disabled=false;useVideo()};e.target.value=''});
+$('#bCam').addEventListener('click',async()=>{
+  try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
+    camStream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    vid.removeAttribute('src');vid.srcObject=camStream;await vid.play();$('#bSnap').disabled=false;
+    mmsg.textContent='攝影機已開啟，第 8 步即時偵測中。按「拍一張」給第 4、6 步使用。';useVideo();
+  }catch(err){mmsg.textContent='無法開啟攝影機：claude.ai 檢視器不允許使用攝影機，或權限被拒絕。請改用上傳，或依頁尾說明在本機開啟。'}});
+$('#bSnap').addEventListener('click',()=>{if(vid.videoWidth)setPhoto(vid,vid.videoWidth,vid.videoHeight)});
+$('#bClear').addEventListener('click',()=>{stopCam();vid.pause();vid.removeAttribute('src');vid.srcObject=null;vid.load();
+  media.photo=null;media.video=null;placeholder();$('#fphoto').disabled=true;if($('#fphoto').checked){document.querySelector('input[name=fsel][value="3"]').checked=true;setHandSource(3)}
+  mmsg.textContent='已清除。';runWhere(s=>s.src==='photo'||s.id==='counter')});
+
+/* ---------- hero plates ---------- */
+const HL=JSON.parse(HAND_LINKS),PL=JSON.parse(POSE_LINKS);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const ang=(a,b,c)=>{const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/Math.hypot(...v1)/Math.hypot(...v2))))*180/Math.PI};
+const hh=$('#heroHand'),hp=$('#heroPose'),hg=hh.getContext('2d'),pg=hp.getContext('2d');
+function heroHand(L,name){const W=480,H=360,X=p=>60+p.x*360,Y=p=>p.y*H*1.02-10;
+  hg.fillStyle='#0d1117';hg.fillRect(0,0,W,H);hg.strokeStyle='#1b2a22';hg.lineWidth=1;
+  for(let x=0;x<W;x+=24){hg.beginPath();hg.moveTo(x,0);hg.lineTo(x,H);hg.stroke()}for(let y=0;y<H;y+=24){hg.beginPath();hg.moveTo(0,y);hg.lineTo(W,y);hg.stroke()}
+  const up=[dist(L[4],L[17])>dist(L[3],L[17])];for(const t of[8,12,16,20])up.push(dist(L[t],L[0])>dist(L[t-2],L[0]));
+  hg.strokeStyle='#00e08a';hg.lineWidth=6;hg.lineCap='round';for(const[a,b]of HL){hg.beginPath();hg.moveTo(X(L[a]),Y(L[a]));hg.lineTo(X(L[b]),Y(L[b]));hg.stroke()}
+  L.forEach((p,i)=>{const f=[4,8,12,16,20].indexOf(i);hg.fillStyle=f<0?'#e6edf3':up[f]?'#ffd23f':'#ff3d7f';hg.beginPath();hg.arc(X(p),Y(p),f<0?5:8,0,7);hg.fill()});
+  ['拇','食','中','無','小'].forEach((t,i)=>{hg.fillStyle='#8ea69a';hg.font='15px Inter,"PingFang TC",sans-serif';hg.fillText(t,18+i*30,30);hg.fillStyle=up[i]?'#ffd23f':'#ff3d7f';hg.font='bold 22px "JetBrains Mono",monospace';hg.fillText(up[i]?'1':'0',20+i*30,58)});$('#heroHandTxt').textContent=name}
+let heroCount=0,heroState='up';
+function heroPose(sec){const L=poseAt(squatDepth(sec),false),W=480,H=360,P=i=>({x:L[i].x*W,y:L[i].y*H});
+  const k=ang(P(23),P(25),P(27));if(heroState==='up'&&k<100)heroState='down';if(heroState==='down'&&k>160){heroState='up';heroCount++}
+  pg.fillStyle='#0d1117';pg.fillRect(0,0,W,H);pg.fillStyle='#16241d';pg.fillRect(0,340,W,20);
+  pg.strokeStyle=heroState==='down'?'#ffd23f':'#00e08a';pg.lineWidth=8;pg.lineCap='round';
+  for(const[a,b]of PL){pg.beginPath();pg.moveTo(P(a).x,P(a).y);pg.lineTo(P(b).x,P(b).y);pg.stroke()}
+  pg.beginPath();pg.arc(P(0).x,P(0).y,17,0,7);pg.stroke();
+  const K=P(25),a1=Math.atan2(P(23).y-K.y,P(23).x-K.x),a2=Math.atan2(P(27).y-K.y,P(27).x-K.x);
+  pg.strokeStyle='#ff3d7f';pg.lineWidth=3;pg.beginPath();pg.arc(K.x,K.y,26,Math.min(a1,a2),Math.max(a1,a2));pg.stroke();
+  pg.fillStyle='#ffffff';pg.font='bold 20px "Space Grotesk",sans-serif';pg.fillText(k.toFixed(0)+'°',K.x+32,K.y+6);
+  pg.fillStyle='#8ea69a';pg.font='15px Inter,"PingFang TC",sans-serif';pg.fillText(heroState==='down'?'狀態：蹲下（< 100°）':'狀態：站起（> 160°）',18,30);
+  $('#heroPoseTxt').textContent='深蹲 '+heroCount+' 下'}
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+function heroFrame(ts){const sec=ts/1000,gi=Math.floor(sec/1.6)%GEST.length;heroHand(handPose(GEST[gi][0]),GEST[gi][1]);heroPose(sec);if(!still.matches)requestAnimationFrame(heroFrame)}
+if(still.matches){heroHand(handPose('01100'),'勝利 V');heroPose(1.3)}else requestAnimationFrame(heroFrame);
+
+/* ---------- boot ---------- */
+drawHand(3);placeholder();
+runWhere(s=>s.needs==='none');
+function pill(id,cls,txt){const p=$(id);p.className='pill '+cls;p.lastElementChild.textContent=txt}
+const t0=Date.now();
+function cvReady(m){if(cv||!m||!m.Mat)return;cv=m;clearInterval(cvPoll);pill('#pcv','ok','opencv.js 已就緒（'+((Date.now()-t0)/1000).toFixed(1)+' 秒）');
+  labs.filter(L=>L.s.needs==='cv').forEach(L=>L.run.disabled=false);runWhere(s=>s.needs==='cv')}
+const cvPoll=setInterval(()=>{if(window.cv&&window.cv.Mat)cvReady(window.cv)},250);
+window.__cvLoaded=()=>{const c=window.cv;if(!c)return window.__cvFail();if(c.Mat)return cvReady(c);
+  if(typeof c.then==='function')c.then(m=>cvReady(m&&m.Mat?m:window.cv));else c.onRuntimeInitialized=()=>cvReady(c)};
+window.__cvFail=()=>{clearInterval(cvPoll);pill('#pcv','bad','opencv.js 載入失敗，請重新整理');labs.filter(L=>L.s.needs==='cv').forEach(L=>L.logEl.textContent='opencv.js 未載入，無法執行')};
+window.__mpReady=m=>{vision=m;pill('#pmp','ok','MediaPipe 已就緒');labs.filter(L=>L.s.needs==='mp').forEach(L=>L.run.disabled=false);runWhere(s=>s.needs==='mp')};
+window.__mpFail=e=>{pill('#pmp','bad','MediaPipe 載入失敗：'+(e&&e.message||e))};
+if(document.fonts)document.fonts.ready.then(()=>{if(!still.matches)return;heroHand(handPose('01100'),'勝利 V');heroPose(1.3)});
+}
+</script>
+<script type="module">import('./vision_bundle.mjs').then(m=>window.__mpReady(m),e=>window.__mpFail(e))</script>
+<script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js" onload="window.__cvLoaded&&window.__cvLoaded()" onerror="window.__cvFail&&window.__cvFail()"></script>
+</body>
+</html>
